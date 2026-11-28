@@ -14,6 +14,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 
 MAX_BYTES = 131072
+HOLIDAY_MAX_BYTES = 1048576
 STATUSES = {"maintenance", "reserved", "morning_available", "afternoon_available"}
 JST = timezone(timedelta(hours=9))
 
@@ -85,15 +86,47 @@ def atomic_write(path: Path, contents: bytes) -> None:
             os.unlink(temporary)
 
 
+def validate_holidays(raw: bytes, now: datetime) -> dict:
+    """内部メタ情報を含めず、日付・年・内容確認値まで再検証します。"""
+    if len(raw) > HOLIDAY_MAX_BYTES:
+        raise ValueError("公開祝日JSONが大きすぎます")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or set(data) != {"schemaVersion", "revision", "updatedAt", "years", "holidays"} or type(data["schemaVersion"]) is not int or data["schemaVersion"] != 1:
+        raise ValueError("公開祝日JSONの項目が不正です")
+    if not isinstance(data["revision"], str) or not re.fullmatch(r"[a-f0-9]{64}", data["revision"]):
+        raise ValueError("公開祝日JSONの確認値が不正です")
+    updated = datetime.fromisoformat(data["updatedAt"])
+    if updated.tzinfo is None or updated > now + timedelta(minutes=5):
+        raise ValueError("公開祝日JSONの生成日時が不正です")
+    holidays = data["holidays"]
+    if not isinstance(holidays, dict) or not 1 <= len(holidays) <= 10000:
+        raise ValueError("公開祝日JSONの件数が不正です")
+    for day, name in holidays.items():
+        parsed = date.fromisoformat(day)
+        if parsed.isoformat() != day or parsed.year < 1900 or not isinstance(name, str) or not name.strip() or len(name.encode()) > 200 or re.search(r"[\x00-\x1f\x7f]", name):
+            raise ValueError("公開祝日JSONの日付・名称が不正です")
+    years = sorted({int(day[:4]) for day in holidays})
+    if not isinstance(data["years"], list) or any(type(year) is not int for year in data["years"]) or data["years"] != years:
+        raise ValueError("公開祝日JSONの収録年が不正です")
+    canonical = json.dumps(dict(sorted(holidays.items())), ensure_ascii=False, separators=(",", ":")).replace("/", "\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    if hashlib.sha256(canonical.encode()).hexdigest() != data["revision"]:
+        raise ValueError("公開祝日JSONの内容確認に失敗しました")
+    return data
+
+
 class Delivery:
     def __init__(self, environment=None):
         env = os.environ if environment is None else environment
-        self.mode = env.get("KPTC_AVAILABILITY_DELIVERY_MODE", "local")
+        self.mode = env.get("KPTC_AVAILABILITY_DELIVERY_MODE", "sftp")
         if self.mode not in {"local", "sftp"}:
             raise ValueError("KPTC_AVAILABILITY_DELIVERY_MODEはlocalまたはsftpです")
         self.source = Path(env.get("KPTC_AVAILABILITY_SOURCE_JSON", "/var/lib/kptc-outbox/public-availability.json"))
+        self.holiday_source = Path(env.get("KPTC_HOLIDAYS_SOURCE_JSON", str(self.source.parent / "public-holidays.json")))
         self.status_path = Path(env.get("KPTC_AVAILABILITY_STATUS_JSON", "/var/lib/kptc-publish-status/status.json"))
         self.local_path = Path(env.get("KPTC_AVAILABILITY_LOCAL_JSON", "/var/lib/kptc-public/public-availability.json"))
+        self.holiday_local_path = Path(env.get("KPTC_HOLIDAYS_LOCAL_JSON", str(self.local_path.parent / "public-holidays.json")))
+        if self.source == self.holiday_source or self.local_path == self.holiday_local_path:
+            raise ValueError("空き状況JSONと祝日JSONは別のファイルにしてください")
         self.interval = int(env.get("KPTC_AVAILABILITY_INTERVAL", "30"))
         self.stale_seconds = int(env.get("KPTC_PUBLIC_AVAILABILITY_STALE_SECONDS", "1800"))
         if not 5 <= self.interval <= 300 or not 600 <= self.stale_seconds <= 86400:
@@ -112,7 +145,7 @@ class Delivery:
             if not re.fullmatch(r"/[A-Za-z0-9/_-]+", self.directory) or ".." in self.directory:
                 raise ValueError("SFTP保存先は空白を含まない専用ディレクトリで指定してください")
         target = str(self.local_path) if self.mode == "local" else f"{self.user}@{self.host}:{self.port}{self.directory}"
-        self.target_hash = hashlib.sha256((self.mode + ":" + target).encode()).hexdigest()
+        self.target_hash = hashlib.sha256((self.mode + ":" + target + ":holidays=" + (str(self.holiday_local_path) if self.mode == "local" else "public-holidays.json")).encode()).hexdigest()
 
     def status(self):
         try:
@@ -121,17 +154,22 @@ class Delivery:
         except (OSError, ValueError):
             return {}
 
-    def sftp(self, raw: bytes) -> None:
+    def sftp(self, raw: bytes, holiday_raw: bytes) -> None:
         if not self.key.is_file() or not self.known_hosts.is_file():
             raise ValueError("SFTP秘密鍵またはknown_hostsがありません")
         if self.key.stat().st_mode & 0o077:
             raise ValueError("SFTP秘密鍵の権限を600にしてください")
         remote = self.directory.rstrip("/") + "/public-availability.json"
         temporary = self.directory.rstrip("/") + "/.public-availability.json.upload"
+        holiday_remote = self.directory.rstrip("/") + "/public-holidays.json"
+        holiday_temporary = self.directory.rstrip("/") + "/.public-holidays.json.upload"
         with tempfile.TemporaryDirectory(prefix="kptc-sftp-") as work:
             local = Path(work) / "public-availability.json"
             local.write_bytes(raw)
-            batch = f'-rm "{temporary}"\nput "{local}" "{temporary}"\nchmod 0644 "{temporary}"\nrename "{temporary}" "{remote}"\n'
+            holiday_local = Path(work) / "public-holidays.json"
+            holiday_local.write_bytes(holiday_raw)
+            # 両方の転送・権限設定が済んでから置換。2ファイルのrename自体は不可分ではありません。
+            batch = f'-rm "{temporary}"\n-rm "{holiday_temporary}"\nput "{local}" "{temporary}"\nput "{holiday_local}" "{holiday_temporary}"\nchmod 0644 "{temporary}"\nchmod 0644 "{holiday_temporary}"\nrename "{holiday_temporary}" "{holiday_remote}"\nrename "{temporary}" "{remote}"\n'
             command = ["sftp", "-F", "/dev/null", "-b", "-", "-i", str(self.key), "-P", str(self.port)]
             for setting in ["BatchMode=yes", "IdentitiesOnly=yes", "StrictHostKeyChecking=yes", f"UserKnownHostsFile={self.known_hosts}", "ForwardAgent=no", "ClearAllForwardings=yes", "PasswordAuthentication=no", "KbdInteractiveAuthentication=no", "ConnectTimeout=10", "ConnectionAttempts=1", "ServerAliveInterval=5", "ServerAliveCountMax=2"]:
                 command.extend(["-o", setting])
@@ -160,16 +198,37 @@ class Delivery:
                 with self.source.open("rb") as source:
                     raw = source.read(MAX_BYTES + 1)
                 payload = validate(raw, now)
+                if self.holiday_source.is_symlink():
+                    raise ValueError("公開祝日JSONのリンクは転送できません")
+                with self.holiday_source.open("rb") as source:
+                    holiday_raw = source.read(HOLIDAY_MAX_BYTES + 1)
+                holidays = validate_holidays(holiday_raw, now)
                 if (now - datetime.fromisoformat(payload["updatedAt"])).total_seconds() > self.stale_seconds:
                     raise ValueError("公開JSONの更新が古いため転送を停止しました。Schedulerの生成処理を確認してください")
+                holiday_generation = datetime.fromisoformat(holidays["updatedAt"]).timestamp()
+                if (now - datetime.fromisoformat(holidays["updatedAt"])).total_seconds() > self.stale_seconds:
+                    raise ValueError("公開祝日JSONの生成が古いため転送を停止しました")
+                if holiday_generation < previous.get("holidayGeneration", 0):
+                    raise ValueError("配信済みより古い公開祝日JSONは転送できません")
                 # 月・版・生成時刻が逆行したファイルは、正常配信済みデータへ上書きしません。
                 generation = (payload["rangeStart"], payload["sourceVersion"], datetime.fromisoformat(payload["updatedAt"]).timestamp())
                 old_generation = previous.get("generation")
                 if isinstance(old_generation, list) and generation < tuple(old_generation):
                     raise ValueError("配信済みの情報より古いJSONは転送できません")
                 checksum = hashlib.sha256(raw).hexdigest()
-                unchanged = previous.get("ok") is True and previous.get("sha256") == checksum
+                holiday_checksum = hashlib.sha256(holiday_raw).hexdigest()
+                unchanged = previous.get("ok") is True and previous.get("sha256") == checksum and previous.get("holidaySha256") == holiday_checksum
                 if self.mode == "local":
+                    existing_holidays = None
+                    if self.holiday_local_path.is_file():
+                        with self.holiday_local_path.open("rb") as existing_file:
+                            existing_holiday_raw = existing_file.read(HOLIDAY_MAX_BYTES + 1)
+                        try:
+                            existing_holidays = validate_holidays(existing_holiday_raw, now)
+                        except (ValueError, TypeError):
+                            pass
+                        if existing_holidays and holiday_generation < datetime.fromisoformat(existing_holidays["updatedAt"]).timestamp():
+                            raise ValueError("公開先より古い祝日JSONは上書きできません")
                     existing_raw = None
                     if self.local_path.is_file():
                         with self.local_path.open("rb") as existing_file:
@@ -182,12 +241,17 @@ class Delivery:
                             existing_generation = (existing["rangeStart"], existing["sourceVersion"], datetime.fromisoformat(existing["updatedAt"]).timestamp())
                             if generation < existing_generation:
                                 raise ValueError("公開先にある情報より古いJSONは上書きできません")
+                    if not self.holiday_local_path.is_file() or existing_holiday_raw != holiday_raw:
+                        atomic_write(self.holiday_local_path, holiday_raw)
+                        unchanged = False
                     if existing_raw != raw:
                         atomic_write(self.local_path, raw)
                         unchanged = False
                 elif not unchanged:
-                    self.sftp(raw)
-                status.update(ok=True, sourceVersion=payload["sourceVersion"], generation=list(generation), sha256=checksum, lastSuccessAt=previous.get("lastSuccessAt") if unchanged else now.isoformat(), consecutiveFailures=0, lastError="")
+                    self.sftp(raw, holiday_raw)
+                status.update(ok=True, sourceVersion=payload["sourceVersion"], generation=list(generation), sha256=checksum,
+                    holidayRevision=holidays["revision"], holidaySha256=holiday_checksum, holidayGeneration=holiday_generation,
+                    lastSuccessAt=previous.get("lastSuccessAt") if unchanged else now.isoformat(), consecutiveFailures=0, lastError="")
             except (OSError, ValueError, TypeError, RuntimeError) as error:
                 status.update(ok=False, consecutiveFailures=int(previous.get("consecutiveFailures", 0)) + 1, lastError=str(error)[:500])
             atomic_write(self.status_path, (json.dumps(status, ensure_ascii=False) + "\n").encode())

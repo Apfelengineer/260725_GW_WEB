@@ -5,11 +5,13 @@ ARG DEBIAN_FRONTEND=noninteractive
 ENV TZ=Asia/Tokyo \
     KPTC_INTERNAL_SCHEDULER_DB=/var/lib/kptc-scheduler/group-watcher.sqlite \
     KPTC_SCHEDULER_BACKUP_JSON=/var/lib/kptc-scheduler/backups/scheduler-latest.json \
+    KPTC_SCHEDULER_HOLIDAYS_JSON=/var/lib/kptc-scheduler/holidays.json \
     KPTC_INTERNAL_CONFIG_FILE=/run/kptc/internal-env.php \
     KPTC_SESSION_COOKIE_SECURE=1 \
     KPTC_AUTH_IDLE_TIMEOUT=1800 \
     KPTC_AUTH_ABSOLUTE_TIMEOUT=43200 \
     KPTC_PUBLIC_AVAILABILITY_JSON=/var/lib/kptc-outbox/public-availability.json \
+    KPTC_PUBLIC_HOLIDAYS_JSON=/var/lib/kptc-outbox/public-holidays.json \
     KPTC_AVAILABILITY_STATUS_JSON=/var/lib/kptc-publish-status/status.json \
     KPTC_PUBLIC_AVAILABILITY_STALE_SECONDS=1800
 

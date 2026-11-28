@@ -4,7 +4,7 @@ services:
     container_name: kptc-calendar
     build:
       context: .
-      dockerfile: docker/origin/Calendar/Dockerfile
+      dockerfile: docker/tamanegi/Calendar/Dockerfile
     image: kptc-calendar:latest
     restart: unless-stopped
     ports:

@@ -1,0 +1,10 @@
+# Tamanegi用イメージの構築対象に内部PHP・SQLite・秘密設定を入れません。
+*
+!docker/
+!docker/tamanegi/
+!docker/tamanegi/Calendar/
+!docker/tamanegi/Calendar/**
+!02_release/
+!02_release/tamanegi/
+!02_release/tamanegi/Calendar/
+!02_release/tamanegi/Calendar/**

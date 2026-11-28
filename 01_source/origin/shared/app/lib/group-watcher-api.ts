@@ -35,6 +35,22 @@ export type ScheduleCategory = {
 };
 
 export type Holiday = { date: string; name: string };
+export type SchedulerHolidays = {
+  items: Holiday[];
+  count: number;
+  years: Record<string, number>;
+  updatedAt: string;
+  revision: string;
+};
+export type HolidayImportPreview = {
+  count: number;
+  added: number;
+  skipped: number;
+  conflictCount: number;
+  items: Holiday[];
+  conflicts: Array<Holiday & { existingName: string }>;
+  revision: string;
+};
 
 export type SharedState = {
   members: Member[];
@@ -90,6 +106,7 @@ export type AuthenticatedBootstrapResponse = {
   role: SessionRole;
   adminModePasswordConfigured: boolean;
   csrfToken: string;
+  holidays: SchedulerHolidays;
   publicAvailabilityPageUrl: string;
   authAccounts: AuthAccount[];
   audit: AuditEntry[];
@@ -107,27 +124,6 @@ export type ScheduleImportPreview = {
 };
 
 export const groups = ["すべてのグループ", "電気通信係", "試験室"] as const;
-
-export const japaneseHolidays: Holiday[] = [
-  { date: "2026-01-01", name: "元日" }, { date: "2026-01-12", name: "成人の日" },
-  { date: "2026-02-11", name: "建国記念の日" }, { date: "2026-02-23", name: "天皇誕生日" },
-  { date: "2026-03-20", name: "春分の日" }, { date: "2026-04-29", name: "昭和の日" },
-  { date: "2026-05-03", name: "憲法記念日" }, { date: "2026-05-04", name: "みどりの日" },
-  { date: "2026-05-05", name: "こどもの日" }, { date: "2026-05-06", name: "休日" },
-  { date: "2026-07-20", name: "海の日" }, { date: "2026-08-11", name: "山の日" },
-  { date: "2026-09-21", name: "敬老の日" }, { date: "2026-09-22", name: "休日" },
-  { date: "2026-09-23", name: "秋分の日" }, { date: "2026-10-12", name: "スポーツの日" },
-  { date: "2026-11-03", name: "文化の日" }, { date: "2026-11-23", name: "勤労感謝の日" },
-  { date: "2027-01-01", name: "元日" }, { date: "2027-01-11", name: "成人の日" },
-  { date: "2027-02-11", name: "建国記念の日" }, { date: "2027-02-23", name: "天皇誕生日" },
-  { date: "2027-03-21", name: "春分の日" }, { date: "2027-03-22", name: "休日" },
-  { date: "2027-04-29", name: "昭和の日" }, { date: "2027-05-03", name: "憲法記念日" },
-  { date: "2027-05-04", name: "みどりの日" }, { date: "2027-05-05", name: "こどもの日" },
-  { date: "2027-07-19", name: "海の日" }, { date: "2027-08-11", name: "山の日" },
-  { date: "2027-09-20", name: "敬老の日" }, { date: "2027-09-23", name: "秋分の日" },
-  { date: "2027-10-11", name: "スポーツの日" }, { date: "2027-11-03", name: "文化の日" },
-  { date: "2027-11-23", name: "勤労感謝の日" },
-];
 
 /**
  * API 接続の差し替え口です。
@@ -162,6 +158,15 @@ export const groupWatcherApi = {
   },
   bootstrap() {
     return this.request<BootstrapResponse>("bootstrap");
+  },
+  importHolidays(file: File, operation: "preview" | "apply", revision: string, csrfToken: string) {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("operation", operation);
+    body.append("revision", revision);
+    return this.request<AuthenticatedBootstrapResponse & { holidayImportResult: HolidayImportPreview }>("import-holidays", {
+      method: "POST", headers: { "X-CSRF-Token": csrfToken }, body,
+    });
   },
   importSchedules(file: File, operation: "preview" | "apply", version: number, csrfToken: string) {
     // ファイルとして送信し、巨大なJSON配列をWAFがフォーム項目として誤認するのを避けます。

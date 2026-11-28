@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const sourceRoot = fileURLToPath(new URL("../", import.meta.url));
 const releaseRoot = resolve(sourceRoot, "../02_release");
-const targets = ["origin/Scheduler", "origin/Calendar", "renkon", "converter"];
+const targets = ["origin/Scheduler", "tamanegi/Calendar", "renkon", "converter"];
 
 async function listFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });

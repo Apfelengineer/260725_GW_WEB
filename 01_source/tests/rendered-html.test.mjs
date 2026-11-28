@@ -115,7 +115,7 @@ test("KPTC Scheduler の主要機能を提供する", async () => {
   assert.doesNotMatch(api, /group: "営業部"|group: "開発部"|group: "管理部"|phone:|email:/);
   assert.match(phpApi, /試験室/);
   assert.match(phpApi, /電波暗室/);
-  assert.match(api, /japaneseHolidays/);
+  assert.match(api, /Holiday/);
   assert.doesNotMatch(page, /行き先・在席|メッセージ・伝言|PresencePage|MessagesPage|MessageModal/);
   assert.doesNotMatch(page, /TodayCard|今日の予定|today-card|right-rail/);
   assert.doesNotMatch(styles, /today-card|today-list|right-rail|rail-card/);
@@ -148,6 +148,37 @@ test("実運用に必要なVite・React・PHP構成だけを保持する", async
   for (const unused of ["app", "public", "sakura", "vite.origin.config.ts", "vite.tamanegi.config.ts", "next.config.ts", "worker", "db", "examples"]) {
     await assert.rejects(access(new URL(unused, root)));
   }
+});
+
+test("Schedulerの祝日CSV取込と公開CalendarのJSON読込を分離する", async () => {
+  const [page, api, helper, copier, calendar, seed, guide] = await Promise.all([
+    readFile(new URL("origin/shared/app/page.tsx",root),"utf8"),
+    readFile(new URL("origin/shared/public/api.php",root),"utf8"),
+    readFile(new URL("origin/shared/public/scheduler-holidays.php",root),"utf8"),
+    readFile(new URL("scripts/copy-distribution-files.mjs",root),"utf8"),
+    readFile(new URL("origin/shared/app/reservations-page.tsx",root),"utf8"),
+    readFile(new URL("origin/shared/public/holidays-initial.json",root),"utf8"),
+    readFile(new URL("docs/KPTC_Scheduler_Docker構築手順書.html",repositoryRoot),"utf8"),
+  ]);
+  assert.match(page,/祝日CSVを取込/);
+  assert.match(page,/setHolidayData\(payload.holidays\)/);
+  assert.match(page,/function HolidayImportModal/);
+  assert.doesNotMatch(page,/japaneseHolidays/);
+  for (const component of ['WeekGrid','DayView','MonthView']) assert.match(page,new RegExp('function '+component+'\\(\\{ calendarDate, holidays,'));
+  assert.match(api,/\$action === 'import-holidays'[\s\S]*?require_post\(\);\s*require_admin\(\)/);
+  assert.match(api,/holiday_import_preview/);
+  assert.match(helper,/KPTC_SCHEDULER_HOLIDAYS_JSON/);
+  assert.match(helper,/LOCK_EX/);
+  assert.match(helper,/rename\(\$temporary, \$path\)/);
+  assert.match(copier,/scheduler-holidays.php/);
+  assert.match(copier,/holidays-initial.json/);
+  assert.doesNotMatch(calendar,/japaneseHolidays/);
+  assert.match(calendar,/public-holidays.json/);
+  assert.match(calendar,/missingHolidayYears/);
+  assert.doesNotMatch(calendar,/import-holidays|SchedulerHolidays/);
+  assert.equal(Object.keys(JSON.parse(seed).holidays).length,1067);
+  assert.match(guide,/8-6\. 内閣府公式CSV/);
+  assert.match(guide,/日次の予定バックアップに含まれません/);
 });
 
 test("共有用画像を同梱する", async () => {
@@ -184,8 +215,9 @@ test("構築手順書は単独更新・後日のCalendar追加・ID移行後の�
   assert.match(schedulerOnly,/pre-id-scheme-/);
   assert.match(schedulerOnly,/公開JSONの「再送待ち」/);
   for(const block of schedulerOnly.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g))assert.doesNotMatch(block[1],/up -d --force-recreate\s*(?:\n|$)/);
-  assert.match(calendarLater,/KPTC_AVAILABILITY_DELIVERY_MODE=local/);
-  assert.match(calendarLater,/up -d --no-deps --force-recreate kptc-publisher kptc-calendar/);
+  assert.match(calendarLater,/KPTC_AVAILABILITY_DELIVERY_MODE=sftp/);
+  assert.match(calendarLater,/up -d --no-deps --force-recreate kptc-publisher/);
+  assert.doesNotMatch(calendarLater,/up -d.*kptc-publisher kptc-calendar/);
   assert.match(calendarLater,/monitor-availability-cli.php/);
   assert.match(guide,/ID移行後に旧イメージだけへ戻すことはしない/);
   assert.match(guide,/\/restore\/group-watcher.sqlite/);
@@ -331,7 +363,7 @@ test("内部用と外部用の配布ファイルを許可リストで分離す�
   assert.match(internalSection, /availability-room-config\.php/);
   assert.match(internalSection, /schedule-import\.php/);
   assert.doesNotMatch(publicSection, /\.php/);
-  assert.match(copier, /directory: "origin\/Calendar"/);
+  assert.match(copier, /directory: "tamanegi\/Calendar"/);
   assert.doesNotMatch(publicSection, /availability-json\.php/);
   assert.doesNotMatch(publicSection, /availability-room-config\.php/);
   assert.doesNotMatch(publicSection, /api\.php|auth\.php|manage-auth-user|publish-availability-cli|group-watcher\.sqlite/);
@@ -381,10 +413,10 @@ test("ビルド前とビルド後のフォルダを分離する", async () => {
   await access(new URL("01_source/package.json", repositoryRoot));
   await access(new URL("02_release/origin/Scheduler/index.php", repositoryRoot));
   await assert.rejects(access(new URL("02_release/origin/Scheduler/index.html", repositoryRoot)));
-  await access(new URL("02_release/origin/Calendar/index.html", repositoryRoot));
-  await assert.rejects(access(new URL("02_release/origin/Calendar/reservations.html", repositoryRoot)));
+  await access(new URL("02_release/tamanegi/Calendar/index.html", repositoryRoot));
+  await assert.rejects(access(new URL("02_release/tamanegi/Calendar/reservations.html", repositoryRoot)));
   await assert.rejects(access(new URL("02_release/origin/Scheduler/scheduler-entry.php", repositoryRoot)));
-  await assert.rejects(access(new URL("02_release/tamanegi", repositoryRoot)));
+  await assert.rejects(access(new URL("02_release/origin/Calendar", repositoryRoot)));
   await access(new URL("02_release/renkon/index.html", repositoryRoot));
   await access(new URL("02_release/SHA256SUMS", repositoryRoot));
   for (const oldPath of ["app", "public", "sakura", "server-runtime-snapshot", "dist-internal", "dist-public"]) {
@@ -402,7 +434,7 @@ test("分離配置でも公開領域外の実行設定を探索する", async ()
 test("同一サーバーと別サーバーの配信を切り替え、公開側にPHPを置かない", async () => {
   const [scheduler, calendar, single, split, tamanegi] = await Promise.all([
     readFile(new URL("docker/origin/Scheduler/Dockerfile", repositoryRoot), "utf8"),
-    readFile(new URL("docker/origin/Calendar/Dockerfile", repositoryRoot), "utf8"),
+    readFile(new URL("docker/tamanegi/Calendar/Dockerfile", repositoryRoot), "utf8"),
     readFile(new URL("compose.origin-single.yaml", repositoryRoot), "utf8"),
     readFile(new URL("compose.origin-split.yaml", repositoryRoot), "utf8"),
     readFile(new URL("compose.tamanegi.yaml", repositoryRoot), "utf8"),
@@ -417,6 +449,16 @@ test("同一サーバーと別サーバーの配信を切り替え、公開側�
   assert.doesNotMatch(split, /  kptc-calendar:/);
   assert.doesNotMatch(tamanegi, /kptc-scheduler-data|kptc-outbox|kptc-scheduler:/);
   assert.match(tamanegi, /\/srv\/kptc-calendar\/data:\/var\/lib\/kptc-public:ro/);
-  const entries = await (await import("node:fs/promises")).readdir(new URL("02_release/origin/Calendar/", repositoryRoot));
+  const entries = await (await import("node:fs/promises")).readdir(new URL("02_release/tamanegi/Calendar/", repositoryRoot));
   assert.ok(entries.every(name => !name.endsWith(".php")), "Calendar release must not contain PHP");
+  const publisherEnv=await readFile(new URL("docker/publisher/publisher.env.example",repositoryRoot),"utf8");
+  const schedulerEnv=await readFile(new URL("docker/origin/Scheduler/scheduler.env.example",repositoryRoot),"utf8");
+  const context=await readFile(new URL("docker/tamanegi/Calendar/Dockerfile.dockerignore",repositoryRoot),"utf8");
+  const nginx=await readFile(new URL("docker/tamanegi/Calendar/nginx.conf",repositoryRoot),"utf8");
+  assert.match(publisherEnv,/KPTC_AVAILABILITY_DELIVERY_MODE=sftp/);
+  assert.match(schedulerEnv,/KPTC_PUBLIC_AVAILABILITY_PAGE_URL=https:\/\/tamanegi/);
+  assert.match(context,/!02_release\/tamanegi\/Calendar\//);
+  assert.doesNotMatch(context,/!02_release\/origin|!01_source/);
+  assert.match(nginx,/location = \/data\/public-holidays.json/);
+  assert.match(nginx,/location \/data\/ \{ return 404;/);
 });

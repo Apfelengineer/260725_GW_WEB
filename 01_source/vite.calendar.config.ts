@@ -1,4 +1,4 @@
-/** OriginサーバーのCalendar配下へ置く試験室空き状況画面だけを生成します。 */
+/** Tamanegiサーバーへ置く静的カレンダーを生成します。原本は既存の共通配置を維持。 */
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [react()],
   build: {
-    outDir: "../../../02_release/origin/Calendar",
+    outDir: "../../../02_release/tamanegi/Calendar",
     emptyOutDir: true,
     rollupOptions: { input: { main: resolve(projectRoot, "origin/Calendar/index.html") } },
   },

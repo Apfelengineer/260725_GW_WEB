@@ -8,6 +8,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/portal-access.php';
 require_once __DIR__ . '/schedule-import.php';
 require_once __DIR__ . '/member-id-scheme.php';
+require_once __DIR__ . '/scheduler-holidays.php';
 
 /*
  * 内部Linuxサーバー上で動作する共有APIです。
@@ -361,6 +362,11 @@ function public_availability_page_url(): string {
 
 function bootstrap_payload(PDO $pdo): array {
     $record = current_record($pdo);
+    try { $holidays = kptc_holidays_load(); }
+    catch (Throwable $error) {
+        error_log('Scheduler holiday data could not be loaded');
+        respond(['error'=>'祝日データを読み込めません。管理者へお問い合わせください'], 503);
+    }
     $user = kptc_auth_active_session_user($pdo);
     if ($user === null) {
         kptc_auth_reset_session_preserving_portal();
@@ -380,6 +386,7 @@ function bootstrap_payload(PDO $pdo): array {
         'role'=>(string)$user['role'],
         'adminModePasswordConfigured'=>kptc_auth_admin_password_configured($pdo),
         'csrfToken'=>csrf(),
+        'holidays'=>$holidays,
         'publicAvailabilityPageUrl'=>public_availability_page_url(),
         'authAccounts'=>$user['role'] === 'admin' ? kptc_auth_account_list($pdo) : [],
         'audit'=>$user['role'] === 'admin' ? audit_list($pdo) : [],
@@ -556,6 +563,49 @@ if ($action === 'member-account') {
         if ((string)$error->getCode() === '23000') respond(['error'=>'このアカウントIDは既に使用されています'], 409);
         error_log('Member account update failed: ' . $error->getMessage());
         respond(['error'=>'ユーザー情報を保存できませんでした'], 500);
+    }
+}
+
+if ($action === 'import-holidays') {
+    require_post();
+    require_admin();
+    if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 2 * KPTC_HOLIDAY_MAX_BYTES) respond(['error'=>'送信データが大きすぎます'], 413);
+    $operation = $_POST['operation'] ?? '';
+    if ($operation === 'preview') unset($_SESSION['holiday_import_preview']);
+    $file = $_FILES['file'] ?? null;
+    if (!in_array($operation, ['preview','apply'], true) || !is_array($file) || ($file['error'] ?? -1) !== UPLOAD_ERR_OK
+        || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) respond(['error'=>'内閣府公式CSVを選択してください（最大1MiB）'], 422);
+    if ((int)($file['size'] ?? 0) > KPTC_HOLIDAY_MAX_BYTES) respond(['error'=>'CSVは1MiB以下にしてください'], 413);
+    try {
+        $raw = file_get_contents($file['tmp_name'], false, null, 0, KPTC_HOLIDAY_MAX_BYTES + 1);
+        if ($raw === false) throw new InvalidArgumentException('CSVを読み込めません');
+        $items = kptc_holidays_parse_csv($raw);
+        $fileHash = hash('sha256', $raw);
+        $receipt = $_SESSION['holiday_import_preview'] ?? [];
+        if ($operation === 'apply' && (!is_array($receipt) || ($receipt['expiresAt'] ?? 0) < time()
+            || !hash_equals((string)($receipt['fileHash'] ?? ''), $fileHash)
+            || !hash_equals((string)($receipt['revision'] ?? ''), (string)($_POST['revision'] ?? '')))) {
+            throw new KptcHolidayConflict('確認したCSVと一致しないか、確認から15分を過ぎています。内容確認をやり直してください');
+        }
+        $summary = kptc_holidays_import($items, $operation === 'apply', (string)($_POST['revision'] ?? ''));
+        if ($operation === 'preview') $_SESSION['holiday_import_preview'] = ['fileHash'=>$fileHash,'revision'=>$summary['revision'],'expiresAt'=>time()+900];
+        else {
+            unset($_SESSION['holiday_import_preview']);
+            $record = current_record($pdo);
+            mark_availability_publish_pending($pdo);
+            attempt_availability_publish($pdo, $record['state'], (int)$record['version']);
+        }
+        respond(bootstrap_payload($pdo) + ['holidayImportResult'=>$summary]);
+    } catch (KptcHolidayConflict $error) {
+        unset($_SESSION['holiday_import_preview']);
+        respond(bootstrap_payload($pdo) + ['error'=>$error->getMessage()], 409);
+    } catch (InvalidArgumentException $error) {
+        unset($_SESSION['holiday_import_preview']);
+        respond(['error'=>$error->getMessage()], 422);
+    } catch (Throwable $error) {
+        unset($_SESSION['holiday_import_preview']);
+        error_log('Scheduler holiday import failed');
+        respond(['error'=>'祝日データの保存・読込に失敗しました。管理者が保存先・権限を確認してください'], 500);
     }
 }
 

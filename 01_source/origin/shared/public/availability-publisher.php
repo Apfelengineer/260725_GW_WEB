@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 /* Schedulerは公開JSONの生成だけを担当します。転送用秘密鍵は別プロセスが保有します。 */
 require_once __DIR__ . '/availability-json.php';
+require_once __DIR__ . '/public-holidays.php';
 
 function kptc_publish_availability(array $state, int $sourceVersion): array {
+    kptc_export_public_holidays();
     return kptc_store_public_availability(kptc_build_public_availability($state, $sourceVersion));
 }
 
@@ -20,11 +22,14 @@ function kptc_availability_delivery_status(int $sourceVersion, bool $exportPendi
     $lastSuccessTime = $lastSuccessAt === null ? false : strtotime($lastSuccessAt);
     $staleSeconds = max(600, (int)(getenv('KPTC_PUBLIC_AVAILABILITY_STALE_SECONDS') ?: 1800));
     $stale = $lastSuccessTime === false || $lastSuccessTime < time() - $staleSeconds;
-    $pending = $exportPending || ($status['ok'] ?? false) !== true || (int)($status['sourceVersion'] ?? 0) !== $sourceVersion || $stale;
+    $holidayRevision = kptc_holidays_load()['revision'];
+    $holidayPending = ($status['holidayRevision'] ?? '') !== $holidayRevision;
+    $pending = $exportPending || ($status['ok'] ?? false) !== true || (int)($status['sourceVersion'] ?? 0) !== $sourceVersion || $stale || $holidayPending;
     return [
         'ok'=>!$pending,
         'pending'=>$pending,
         'stale'=>$stale,
+        'holidayPending'=>$holidayPending,
         'lastAttemptAt'=>is_string($status['lastAttemptAt'] ?? null) ? $status['lastAttemptAt'] : null,
         'lastSuccessAt'=>$lastSuccessAt,
         'consecutiveFailures'=>(int)($status['consecutiveFailures'] ?? 0),

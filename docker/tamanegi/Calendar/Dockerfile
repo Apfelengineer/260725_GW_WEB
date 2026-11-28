@@ -1,7 +1,7 @@
 # 公開カレンダーにはPHP・受信API・秘密鍵を含めません。
 FROM nginx:stable-alpine
-COPY docker/origin/Calendar/nginx.conf /etc/nginx/nginx.conf
-COPY 02_release/origin/Calendar/ /usr/share/nginx/html/
+COPY docker/tamanegi/Calendar/nginx.conf /etc/nginx/nginx.conf
+COPY 02_release/tamanegi/Calendar/ /usr/share/nginx/html/
 RUN test -z "$(find /usr/share/nginx/html -name '*.php' -print)" \
     && mkdir -p /var/lib/kptc-public \
     && chown 1000:1000 /var/lib/kptc-public

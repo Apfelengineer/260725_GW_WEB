@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>KPTC Scheduler 要件定義書</title>
+  <style>
+    :root{--ink:#253440;--muted:#5b6b76;--navy:#14334b;--blue:#216c9c;--line:#d1dfe6;--pale:#eef6fa;--green:#166750;--paper:#fff}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f2f6f8;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif;line-height:1.8}
+    header{padding:42px max(24px,calc((100% - 1180px)/2));color:#fff;background:linear-gradient(120deg,#102f46,#246d96)}header p{max-width:960px;color:#dcecf6}.tag{font-size:.82rem;letter-spacing:.08em}h1{margin:10px 0;font-size:clamp(1.8rem,4vw,2.7rem);line-height:1.35}
+    main{display:grid;grid-template-columns:226px minmax(0,1fr);gap:24px;max-width:1180px;margin:auto;padding:28px 20px 60px}nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;font-size:.88rem}nav ol{padding-left:1.5em}nav a{color:#385365;text-decoration:none}nav a:hover{text-decoration:underline}article{min-width:0}
+    section{margin-bottom:24px;padding:28px 30px;background:var(--paper);border:1px solid var(--line);border-radius:12px}h2{margin:0 0 18px;color:var(--navy);font-size:1.55rem;border-bottom:3px solid #69a9ca;padding-bottom:8px}h3{color:#1e5578;font-size:1.25rem;margin-top:1.8em}p{margin:.7em 0}a{color:#13618e}ul,ol{padding-left:1.5em}li{margin:.3em 0}
+    table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;margin:16px 0;font-size:.9rem}th,td{padding:9px 11px;border:1px solid var(--line);vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#eaf3f8;color:var(--navy)}.requirements th:first-child{width:15%}.requirements th:nth-child(2){width:23%}.requirements th:nth-child(3){width:62%}.two th:first-child{width:28%}.roles th:first-child{width:37%}.history th:first-child{width:20%}
+    code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.87em;background:#edf2f5;padding:.1em .3em;border-radius:4px;overflow-wrap:anywhere}pre{padding:18px;background:#152b3b;color:#ecf4f8;border-radius:8px;overflow-x:auto;line-height:1.65;font-size:.85rem}pre code{background:none;color:inherit;padding:0;white-space:pre}.note{padding:14px 16px;background:var(--pale);border-left:4px solid var(--blue);border-radius:5px}.warning{padding:14px 16px;background:#fff6db;border-left:4px solid #c68d19;border-radius:5px}.small{color:var(--muted);font-size:.86rem}.badge{display:inline-block;border-radius:5px;padding:1px 7px;font-size:.78rem;background:#e4f1ea;color:var(--green)}
+    .diagram{padding:18px;background:#f6fafc;border:1px solid var(--line);border-radius:10px}.flow{display:grid;grid-template-columns:1fr;gap:10px}.box{padding:13px;border:1px solid #bcd2df;border-radius:8px;background:#fff}.box b{display:block;color:var(--navy)}.box small{display:block;color:#546c7a;line-height:1.6}.arrow{text-align:center;color:var(--blue);font-size:.9rem;font-weight:700}.stores{display:grid;grid-template-columns:1fr 1fr;gap:12px}.private{border-color:#b6b8cf;background:#f5f4fa}.public{border-color:#a4cbbb;background:#f0f8f3}.offline{border-style:dashed;background:#fff9eb}.schema{white-space:pre-wrap;overflow-wrap:anywhere}.decision{color:#8a411f;font-weight:600}footer{text-align:center;padding:20px;color:var(--muted);font-size:.84rem}
+    @media(max-width:900px){main{grid-template-columns:1fr}nav{position:static;max-height:none}nav ol{columns:2}section{padding:22px 18px}}@media(max-width:560px){nav ol{columns:1}.stores{grid-template-columns:1fr}table{font-size:.8rem}th,td{padding:7px}h2{font-size:1.3rem}}
+    @media print{body{background:#fff;font-size:10pt}header{padding:20px;color:#000;background:none}header p{color:#444}main{display:block;padding:0;max-width:none}nav{display:none}section{border:0;border-radius:0;break-before:page;padding:12px 0}section:first-child{break-before:auto}table{font-size:8.5pt}tr,.box{break-inside:avoid}h2,h3{break-after:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4f6;color:#000}pre code{color:#000}a{color:inherit}footer{padding:8px}}
+  </style>
+</head>
+<body>
+<header>
+  <span class="tag">KPTC SCHEDULER / REQUIREMENTS</span>
+  <h1>KPTC Scheduler<br>要件定義書</h1>
+  <p>内部スケジューラ・公開空き状況カレンダー・公開JSON連携・移行補助ツールの機能、構成、運用条件を定める。</p>
+  <p>更新日：2026年11月28日 ／ 文書版：1.3</p>
+</header>
+<main>
+  <nav aria-label="目次"><b>目次</b><ol>
+    <li><a href="#purpose">目的と適用範囲</a></li><li><a href="#scope">対象範囲・利用者</a></li><li><a href="#architecture">システム構成</a></li><li><a href="#access">アクセス・権限</a></li><li><a href="#schedule">スケジューラ機能</a></li><li><a href="#management">ユーザー・ID・種別管理</a></li><li><a href="#calendar">公開カレンダー</a></li><li><a href="#delivery">JSON生成・配信・監視</a></li><li><a href="#data">データ要件</a></li><li><a href="#migration">JSON取込・旧アプリ変換</a></li><li><a href="#backup">バックアップ・復元</a></li><li><a href="#nonfunctional">非機能・セキュリティ</a></li><li><a href="#operations">構築・更新・運用</a></li><li><a href="#acceptance">受入条件</a></li><li><a href="#limits">制約・運用上の確認事項</a></li><li><a href="#references">関連資料・用語・変更履歴</a></li>
+  </ol></nav>
+  <article>
+    <section id="purpose">
+      <h2>1．目的と適用範囲</h2>
+      <p>KPTC Schedulerは、職員と試験室の予定をWebブラウザで共有し、試験室の空き状況を外部へ公開するシステムである。本書は、機能、構成、データ、アクセス権限および運用条件を定める。</p>
+      <table class="two"><tbody>
+        <tr><th>内部予定管理</th><td>Originサーバー上のSchedulerで、職員・試験室の予定と祝日を管理する。</td></tr>
+        <tr><th>空き状況公開</th><td>別サーバーTamanegi上のCalendarで、当月を含む3か月の試験室空き状況を表示する。</td></tr>
+        <tr><th>データ連携</th><td>OriginからTamanegiへ、公開用の空き状況JSONと祝日JSONをSFTPで送信する。</td></tr>
+        <tr><th>導入支援</th><td>既存アプリの予定を独立したオフラインツールで変換し、Schedulerへ取り込む。</td></tr>
+        <tr><th>関連文書</th><td>設置・更新・復旧の具体的な操作は<a href="KPTC_Scheduler_Docker構築手順書.html">構築手順書</a>に記載する。</td></tr>
+      </tbody></table>
+      <p>IP制限、証明書、リバースプロキシおよびサーバーの運用管理は、設置先のサーバー管理者が担当する。システムの制約と運用上の確認事項は<a href="#limits">15章</a>にまとめる。</p>
+    </section>
+
+    <section id="scope">
+      <h2>2．対象範囲・利用者</h2>
+      <table><thead><tr><th>対象</th><th>役割</th><th>対象外・境界</th></tr></thead><tbody>
+        <tr><td>内部スケジューラ</td><td>予定の表示・編集、ユーザー管理、内部SQLite保存、公開JSON生成、バックアップ。</td><td>社内システム自体のユーザー認証・職員名簿管理は別システム。</td></tr>
+        <tr><td>公開カレンダー</td><td>公開対象試験室の当月を含む3か月の空き状況を表示。</td><td>予約受付・申込フォーム・料金決済は行わない。</td></tr>
+        <tr><td>JSON配信担当</td><td>公開空き状況・祝日JSONの検証、TamanegiへのSFTP転送、再試行、状態記録。</td><td>SQLiteや内部APIへアクセスしない。</td></tr>
+        <tr><td>renkon</td><td>社内入口を模擬し、3桁IDから暗号化token付きURLを発行。</td><td>検証用。本番では既存社内システムが役割を担い、renkonの配置は必須ではない。</td></tr>
+        <tr><td>独立オフライン変換ツール</td><td>旧アプリのsch／dtlを予定取込用JSONへ変換。</td><td>KPTCへ送信・自動登録せず、サーバーへの配置も不要。</td></tr>
+      </tbody></table>
+      <p>利用者は、内部予定を編集する一般利用者、管理者モードを利用する管理担当者、公開カレンダーを閲覧する外部利用者、および環境・鍵・復旧を扱うサーバー管理者とする。管理者モードの利用者とOSのサーバー管理者は別の役割である。</p>
+      <p>メッセージ、行き先・在籍表示、今日の予定、予定の繰り返し・リマインダー、アラーム、文字スタイル変更は提供範囲に含めない。</p>
+    </section>
+
+    <section id="architecture">
+      <h2>3．システム構成</h2>
+      <h3>3-1．論理構成</h3>
+      <div class="diagram" aria-label="社内入口から内部予定管理へ接続し、公開専用JSONだけを配信担当から静的カレンダーへ渡す構成">
+        <div class="flow">
+          <div class="box"><b>既存社内システム／検証用renkon</b><small>社内システム側のログイン後、CBC暗号化token付きURLを発行。検証用renkonは3桁IDを入力。</small></div>
+          <div class="arrow">↓ token付きHTTP／HTTPS要求</div>
+          <div class="box"><b>Origin：内部Scheduler［PHP＋ブラウザ画面］</b><small>内部用アクセス制御の対象。予定保存・管理者モード・公開JSON生成を担当。</small></div>
+          <div class="stores">
+            <div class="box private"><b>非公開・内部データ領域</b><small>SQLite／内部祝日JSON／認証情報／バックアップJSON／設定。Schedulerだけが利用。配信担当・公開Calendarには接続しない。</small></div>
+            <div class="box public"><b>非公開・公開用出力領域（outbox）</b><small>当月を含む3か月の空き状況JSONと、日付・名称・収録年だけの祝日JSONを格納。内部の件名・場所・メモ・個人の予定・認証情報を含めない。</small></div>
+          </div>
+          <div class="arrow">公開用出力領域だけ ↓ 読取り専用</div>
+          <div class="box"><b>Origin：配信担当［Python＋OpenSSH］</b><small>空き状況・祝日JSONを検証しSFTPでTamanegiの公開専用領域へ転送。SQLiteはマウントせず、受信用Web APIも持たない。</small></div>
+          <div class="arrow">↓ 公開JSONのコピー（DB共有ではない）</div>
+          <div class="box public"><b>Tamanegi：公開データ領域 ＋ 静的Calendar［Nginx］</b><small>Calendarは空き状況・祝日の2つの公開JSONを読取り専用で参照。HTML・CSS・JavaScript・画像・公開JSONだけを配信。PHP・SQLite・秘密鍵を置かない。</small></div>
+          <div class="arrow">↓ 外部ブラウザが公開JSONを取得して表示</div>
+          <div class="box"><b>外部利用者：試験室の空き状況</b><small>閲覧のみ。公開Calendarから内部SQLite・内部APIへ戻る接続経路は設けない。</small></div>
+          <div class="box offline"><b>別系統：PC上のオフライン変換ツール</b><small>旧sch／dtl → ユーザー指定・変換 → 取込用JSON保存 → 管理者がScheduler画面から手動取込。実行中の自動通信なし。</small></div>
+        </div>
+      </div>
+      <h3>3-2．サーバーと保存領域</h3>
+      <table><thead><tr><th>設置先</th><th>サービス・構成定義</th><th>保存する情報</th></tr></thead><tbody>
+        <tr><td>Origin</td><td>Schedulerと配信担当。<code>compose.origin-split.yaml</code>を使用する。</td><td>非公開のSQLite・祝日JSON・バックアップ、公開専用outbox、配信状態。転送秘密鍵は配信担当だけが参照する。</td></tr>
+        <tr><td>Tamanegi</td><td>静的Calendar。<code>compose.tamanegi.yaml</code>を使用する。</td><td>HTML・JavaScript・CSS・画像と、受信した公開JSON。内部DB・内部設定・転送秘密鍵は保存しない。</td></tr>
+      </tbody></table>
+      <p>配信はOriginから開始する。TamanegiからOriginへの新規接続や、公開Calendarから内部SQLiteへの接続は設けない。</p>
+      <p>論理URLは通常<code>/Scheduler/</code>と<code>/Calendar/</code>を使う。ただしコンテナ内のWebルートはそれぞれ<code>/</code>であり、直接試験では<code>http://origin:8080/</code>、別ホストの<code>http://tamanegi:8081/</code>を使う。URLの大文字・小文字と末尾スラッシュを含め、実際のプロキシ設定へ一致させる。</p>
+      <p>リバースプロキシは本システム外に既設のものを使用し、管理者がパス転送・TLS終端・IP制限を設定する。本システムが仮想リバースプロキシを新規構築する要件はない。</p>
+    </section>
+
+    <section id="access">
+      <h2>4．アクセス・権限要件</h2>
+      <table class="roles"><thead><tr><th>操作</th><th>一般モード</th><th>管理者モード</th><th>公開Calendar</th></tr></thead><tbody>
+        <tr><td>内部予定の閲覧</td><td>可</td><td>可</td><td>不可</td></tr>
+        <tr><td>他ユーザーを含む予定の追加・編集・移動・削除</td><td>可</td><td>可</td><td>不可</td></tr>
+        <tr><td>ユーザー・試験室・予定種別の管理</td><td>不可</td><td>可</td><td>不可</td></tr>
+        <tr><td>JSON予定一括取込・操作履歴の閲覧／取消</td><td>不可</td><td>対象操作について可</td><td>不可</td></tr>
+        <tr><td>管理者モード用パスワード変更</td><td>不可</td><td>現在のパスワード確認後に可</td><td>不可</td></tr>
+        <tr><td>祝日CSVの確認・追加</td><td>不可</td><td>可（保存後に公開用も配信）</td><td>不可</td></tr>
+        <tr><td>公開用空き状況の閲覧</td><td>別タブの公開リンク</td><td>別タブの公開リンク</td><td>可・認証不要</td></tr>
+      </tbody></table>
+      <table class="requirements"><thead><tr><th>ID</th><th>要件</th><th>内容</th></tr></thead><tbody>
+        <tr><td>AUTH-01</td><td>一般モードでの入口</td><td>スケジューラ専用ログイン画面は置かず、社内入口の有効tokenを検証して予定表を開く。不正・未認証の画面／API要求は403等で拒否する。</td></tr>
+        <tr><td>AUTH-02</td><td>token方式</td><td><code>user_</code>＋半角数字3桁をAES-256-CBCで暗号化し、16バイトのランダムIVと暗号文を連結してBase64化し、GETの<code>token</code>へ渡す。</td></tr>
+        <tr><td>AUTH-03</td><td>共通鍵</td><td>入口とSchedulerに共通の固定部分を設定し、<code>hash('sha256', 固定部分 . gmdate('Ymd'), true)</code>でUTC当日用の鍵を得る。日付をenvへ毎日書き換える運用は不要。旧ECB方式は非対応。</td></tr>
+        <tr><td>AUTH-04</td><td>セッション・更新要求</td><td>セッションCookie、サーバー側セッション、CSRFトークンを併用。標準は無操作1800秒・最大43200秒。Cookie Path・Secureはブラウザ側URLへ合わせる。</td></tr>
+        <tr><td>AUTH-05</td><td>管理者モード</td><td>8〜128文字のパスワードを照合。5回連続失敗時は同一セッションで60秒停止。パスワードはハッシュ保存し、初期設定・失念時の再設定はサーバーCLIで行う。一般モードへ戻る際のパスワード入力は不要。</td></tr>
+      </tbody></table>
+      <p class="warning"><strong>本人識別の制約：</strong>tokenの3桁IDは入口情報として保持するが、その値と職員の内部IDを対応付けて操作主体を選ぶ実装ではない。操作記録の利用者はセッション開始時に参照したアカウントを使用する。したがって、操作履歴の表示者を実際の個々の職員と同一と保証しない。個人別SSO・本人別監査は追加要件となる。</p>
+      <p>利用者は一般モードで予定表へ入り、パスワード確認によって管理者モードへ切り替える。利用者別のログイン画面や閲覧専用モードは設けない。</p>
+    </section>
+
+    <section id="schedule">
+      <h2>5．スケジューラ機能要件</h2>
+      <table class="requirements"><thead><tr><th>ID</th><th>機能</th><th>動作要件</th></tr></thead><tbody>
+        <tr><td>SCH-01</td><td>表示期間</td><td>日・週・月を切替可能とし、前後の期間へ移動できる。初期表示は現在の日付を基準とし、特定の2026年7月の週へ固定しない。週表示は月曜〜日曜の7日間。</td></tr>
+        <tr><td>SCH-02</td><td>識別・表示</td><td>ユーザー名・試験室名は折返し等で確認可能とする。土日祝日を色分けし、PC・タブレット・スマートフォン向けに表示を調整する。狭い画面は実機確認対象。</td></tr>
+        <tr><td>SCH-03</td><td>グループ・検索</td><td>全グループ／電気通信係／試験室で絞り込む。検索文字列はメンバー名・所属を対象とする。画面のプレースホルダーにかかわらず、予定件名の全文検索を実装済みとは扱わない。</td></tr>
+        <tr><td>SCH-04</td><td>登録・編集</td><td>ボタン、日付セルのダブルクリック、セル右クリックから新規作成。予定のダブルクリック等から編集。一般モードでも他ユーザーの予定を編集可能とする。</td></tr>
+        <tr><td>SCH-05</td><td>入力項目</td><td>ユーザー→開始（日付・時刻）→終了（日付・時刻）→時間帯→件名→場所→分類→メモの配置。分類と同じ段に非公開フラグ。部署を別途選ぶ入力欄は置かない。</td></tr>
+        <tr><td>SCH-06</td><td>期間・時間帯</td><td>開始日・終了日を持つ複数日予定に対応。時間指定、終日00:00〜23:59、午前09:00〜12:00、午後13:00〜17:00を選択。プリセット選択時は時刻を自動設定する。</td></tr>
+        <tr><td>SCH-07</td><td>ドラッグ移動</td><td>別の日・別のユーザーへ移動可能。移動元・移動先を示す確認ダイアログを表示し、承認後に変更する。複数日予定の期間は移動に合わせて維持する。</td></tr>
+        <tr><td>SCH-08</td><td>コピー・切り取り</td><td>予定の右クリックからコピー・切り取り・削除。日付枠の右クリックから新規作成・貼り付け。コピー時は新しい予定IDを作り、切り取り時は移動として扱う。</td></tr>
+        <tr><td>SCH-09</td><td>複数選択・キー操作</td><td>Shift＋クリックで複数予定を選択し、一括コピー・貼り付け・削除に対応。通常の別予定／日付クリックやEscで選択解除。Ctrl／Cmd＋C・V、Delete等を扱い、入力欄の操作と区別する。</td></tr>
+        <tr><td>SCH-10</td><td>共有保存</td><td>変更分をPHP APIへ保存する。通信中の追加編集を保持し、保存・管理者切替を直列化する。未保存のままページを閉じる際は警告する。</td></tr>
+        <tr><td>SCH-11</td><td>競合・障害</td><td>DB版番号による競合検出と再取得・再試行を行う。保存失敗時は変更を保持して自動再送を停止し、利用者が明示再試行する。オフライン編集が永続保存される仕組みではない。</td></tr>
+        <tr><td>SCH-12</td><td>操作履歴</td><td>保存操作等の説明・操作主体・日時を記録し、管理者画面で直前の対象変更を取り消せる。ID移行・所属ID変更以前へ戻る取消は拒否する。DBや権限設定全体を任意時点へ戻す機能ではない。</td></tr>
+        <tr><td>SCH-13</td><td>祝日CSV取込</td><td>管理者が内閣府公式の2列CSV（CP932／UTF-8、最大1MiB・10000件）を選択し、検証・件数確認後に未登録日だけを非公開の永続JSONへ追加する。初期値は1955〜2027年の1067件。名称相違は警告して既存名を維持し、不正行・確認後のCSV変更・同時更新は保存しない。日・週・月表示へ反映。他端末は再読み込み。公開用祝日JSONも出力・SFTP配信する。訂正・削除・外部データの自動取得は含まない。</td></tr>
+      <tr><td>SCH-14</td><td>祝日の公開連携</td><td>CSV追加時と5分ごとの生成で公開祝日JSONを出力し、配信担当がSFTP送信。内部保存失敗と公開配信失敗を区別し、配信失敗時も内部保存を維持する。</td></tr></tbody></table>
+      <p class="note">共有はサーバー保存によって行う。他端末での変更を常時プッシュ配信するWebSocket等の機構はない。表示の再取得は再読み込み、保存応答、競合・再試行等による。表示中の他端末へ即時反映されることを保証しない。</p>
+      <p class="warning"><strong>「非公開」フラグの扱い：</strong>予定に<code>private</code>を保持し、予定ブロックへ「【非】」等を付ける。内部APIは共有状態を返しており、他の一般利用者から件名・場所・メモを隠す認可処理はない。機密予定のアクセス制御として利用しない。公開試験室の空き状況集計でも、このフラグは集計除外条件ではない。</p>
+    </section>
+
+    <section id="management">
+      <h2>6．ユーザー・内部ID・予定種別管理</h2>
+      <table class="requirements"><thead><tr><th>ID</th><th>機能</th><th>要件</th></tr></thead><tbody>
+        <tr><td>MST-01</td><td>ユーザー・試験室</td><td>管理者モードで追加・編集・削除・表示順変更。氏名、表示文字、色、所属、内線を持つ。所属は電気通信係・試験室の2種類。</td></tr>
+        <tr><td>MST-02</td><td>採番</td><td>電気通信係はe001〜e999、試験室はt001〜t999。所属ごとの続き番号をサーバーが決定し、任意の内部IDの入力・変更は提供しない。</td></tr>
+        <tr><td>MST-03</td><td>既存ID移行</td><td>初回は現在の表示順で所属別に採番し、予定・アカウントの参照先を同一DB取引で更新する。旧IDは<code>legacyId</code>へ保持し、移行前の完全DBを非公開領域へ退避する。完了印で再実行を防止。</td></tr>
+        <tr><td>MST-04</td><td>IDの安定性</td><td>並べ替えで既存IDは変えず、削除した番号は通常の追加で再利用しない。所属変更時は新所属のIDを採番し、予定・アカウントを引き継ぐ。公開対象試験室の所属変更は禁止。</td></tr>
+        <tr><td>MST-05</td><td>削除時の扱い</td><td>確認後、ユーザーに紐付く予定・互換アカウントも削除する。現在の操作記録主体は削除不可。公開対象試験室の削除は連携設定も含む運用調整が必要であり、設定を放置すると公開JSON生成に失敗し得る。</td></tr>
+        <tr><td>MST-06</td><td>予定種別</td><td>初期種別は休暇、機器点検、機器利用、キャンセル待ち、所内会議、出張・外出、その他。管理者が名称・色・表示順を管理する。名称変更時は使用予定へ反映し、削除時は確認のうえ他種別へ付け替える。最低1種別を残す。</td></tr>
+      </tbody></table>
+      <p>e／tの内部ID、社内入口の3桁ID、アカウント表の数値ID・username、予定IDは別の識別子である。IDの対応関係を混同しない。実環境でどの室がt001等になるかは移行時の表示順によるため、本書では室名に固定の番号を割り当てない。</p>
+    </section>
+
+    <section id="calendar">
+      <h2>7．公開カレンダー要件</h2>
+      <p>初期の公開対象は、電波暗室、電磁波妨害評価装置（G-TEM）、パルスサージシステムの3室とする。試験室グループへ追加しただけで自動公開せず、設定の許可リストへ登録した室だけを公開する。</p>
+      <table class="requirements"><thead><tr><th>ID</th><th>機能</th><th>要件・現行動作</th></tr></thead><tbody>
+        <tr><td>CAL-01</td><td>表示・デザイン</td><td>室別の空き状況、室切替、当月から3か月の月間カレンダー、更新日時、受付期間、設備画像、問い合わせ・凡例を表示。公開カレンダーは日曜始まり。従来の青色見出し等のデザインを維持する。</td></tr>
+        <tr><td>CAL-02</td><td>日付・土日祝</td><td>日本時間の当月を基準にする。土曜は青系、日曜・祝日は赤系の基本色。土日祝は予約があっても日付数字を残し、▲・▼・ーを表示しない。</td></tr>
+        <tr><td>CAL-03</td><td>予約の集計</td><td>機器利用・キャンセル待ちを予約、機器点検をメンテナンスとして扱う。他の種別は公開の予約状態へ加算しない。午前は09:00〜12:00、午後は13:00〜17:00との時間重複で判定する。</td></tr>
+        <tr><td>CAL-04</td><td>満室表示</td><td>土日祝を除く当該月の全営業日が、予約済みまたはメンテナンスで埋まる場合に月全体へ「予約済み（キャンセル待ち）」を重ねて表示する。半日の空きがある日は全日満室としない。</td></tr>
+        <tr><td>CAL-05</td><td>取得失敗・鮮度</td><td>公開JSONを60秒間隔で再取得する。初回失敗・必要な月の不足は準備中／取得不可とし、空きと誤認させない。取得済み情報がある場合は保持し、取得失敗または30分超の古さを警告する。</td></tr>
+        <tr><td>CAL-06</td><td>画像・追加</td><td>画像は公開フォルダのPNGから読み、欠落時は室名先頭文字で代替。公開対象室の追加は設定・画像追加で対応し、通常は画面のTypeScript改修を不要とする。コンテナに画像を組み込む場合は再ビルド。</td></tr>
+        <tr><td>CAL-07</td><td>案内・独立性</td><td>連絡先はdenki@kptc.jp／075-315-8634。利用前のメール・電話連絡を案内。内部画面からは別タブで開き、公開側に内部管理画面へ戻る導線は置かない。</td></tr>
+        <tr><td>CAL-08</td><td>外部祝日JSON</td><td>空き状況と祝日JSONを60秒ごとに取得・検証後に更新。祝日を色分け・記号非表示・営業日判定へ適用。片方の初回失敗は準備中、再取得失敗は正常な旧表示と注意を維持。将来年の自動計算や内部APIへの逆接続はしない。</td></tr>
+      </tbody></table>
+      <table><thead><tr><th>午前の予約</th><th>午後の予約</th><th>平日の表示</th></tr></thead><tbody>
+        <tr><td>なし</td><td>なし</td><td>日付数字。予約なし。</td></tr><tr><td>なし</td><td>あり</td><td>▲（午前空きあり）。日付数字は非表示。</td></tr><tr><td>あり</td><td>なし</td><td>▼（午後空きあり）。日付数字は非表示。</td></tr><tr><td>あり</td><td>あり</td><td>濃い灰色、日付数字は黒。▲・▼は表示しない。</td></tr><tr><td colspan="2">機器点検に該当</td><td>ー（メンテナンス）。日付数字は非表示。他の予約より優先。</td></tr>
+      </tbody></table>
+      <p class="small">土日祝は上表の記号・日付非表示より「数字を残す」規則を優先する。予約済みセルの灰色・黒文字は予約済みスタイルによる。複数日予定は期間内の各日に同じ開始・終了時刻の窓を適用して集計する。連続占有として初日・中日・最終日を別々に計算する方式ではない。</p>
+      <p>初期3室の画像名m6.png・m7.png・m8.pngは引き継ぐ。公開JSONのIDは現在のtのIDを使い、旧<code>?room=m6</code>等は画像との対応から読み替える。<code>m7</code>が必ず<code>t002</code>になる、といった固定対応は前提にしない。</p>
+    </section>
+
+    <section id="delivery">
+      <h2>8．公開JSON生成・配信・監視要件</h2>
+      <table class="requirements"><thead><tr><th>ID</th><th>要件</th><th>内容</th></tr></thead><tbody>
+        <tr><td>INT-01</td><td>生成</td><td>予定等の保存・取消後と5分ごとのCLIで、公開対象室の当月を含む3か月分だけを生成する。公開JSONは同じファイルへ一括置換し、過去月の履歴を蓄積しない。</td></tr>
+        <tr><td>INT-02</td><td>情報最小化</td><td>室ID・公開名・画像名・説明、表示期間・生成日時・版番号、日別の空き状態だけを出力。個人予定、件名、場所、メモ、認証情報、内部アカウントを公開JSONへ含めない。</td></tr>
+        <tr><td>INT-03</td><td>配信方式</td><td>構成は<code>sftp</code>で専用アカウントから別サーバーTamanegiへ空き状況・祝日JSONを送信する。localはデモ互換専用。公開側のPHP受信API・公開DBは設けない。</td></tr>
+        <tr><td>INT-04</td><td>検証</td><td>空き状況は最大128KiB・1〜32室・当月3か月・日付・状態・画像名・世代・更新時刻を確認。祝日は最大1MiB・10000件・収録年・日付・名称・内容確認値・生成鮮度を確認。不正な片方だけで正常配信とせず、前回の正常ファイルを保持する。</td></tr>
+        <tr><td>INT-05</td><td>再送・状態</td><td>標準30秒間隔で配信確認・再試行。同時処理をロックし、一時ファイルを完成後に置換する。状態JSONに成功日時・版・失敗回数・エラー概要等を記録する。</td></tr>
+        <tr><td>INT-06</td><td>独立性</td><td>公開配信失敗で内部の予定保存を取り消さない。生成完了<code>queued:true</code>と配信完了<code>ok:true</code>を区別し、管理者画面で公開JSONの再送待ちを表示する。</td></tr>
+        <tr><td>INT-07</td><td>監視</td><td>DB版・祝日revisionと配信結果・両JSONの鮮度をCLIで照合。標準期限1800秒。Dockerの配信監視は5分周期、Calendarのhealthzは静的Webプロセスのみ。2ファイルのrename全体は不可分ではなく、画面も両方の取得・検証成功時だけ更新する。</td></tr>
+      </tbody></table>
+      <p>標準設定で、保存に伴う生成→最大約30秒の配信確認→最大約60秒の画面再取得という段階を持つ。通常はおおむね90秒程度の待ちが生じ得るが、通信・負荷・障害を含む最大反映時間の保証値ではない。月替わりの定期生成には5分周期も関係する。</p>
+      <p>SFTPでは秘密鍵を配信担当だけへマウントし、ホスト鍵を検証する。転送先ユーザーは専用領域へ隔離し、シェル・ポート転送を許可しない。OriginからTamanegiへの必要通信だけを許可し、逆方向の新規接続を許可しない構成を管理者が設計する。OSを共有する既存HP等からの侵害リスクが消えるという保証はない。</p>
+    </section>
+
+    <section id="data">
+      <h2>9．データ要件</h2>
+      <h3>9-1．内部保存</h3>
+      <table class="two"><thead><tr><th>要素</th><th>内容</th></tr></thead><tbody>
+        <tr><td>app_state</td><td>メンバー・予定種別・予定をまとめたpayload、楽観ロック用version、更新日時。</td></tr><tr><td>auth_users</td><td>互換アカウント、所属member_id、パスワードのハッシュ、旧role・有効状態・認証改訂番号・日時。セッション開始時に参照するアカウント情報。</td></tr><tr><td>audit_logs</td><td>操作主体・説明・時刻・対象状態の前後JSON・取消状態。ID移行等は取消の境界として記録。</td></tr><tr><td>app_meta</td><td>移行完了印、旧／新ID対応、e／t採番カウンター、管理者モード用ハッシュ、公開JSON生成状態等。</td></tr>
+      </tbody></table>
+      <h3>9-2．予定の主要項目</h3>
+      <table><thead><tr><th>項目</th><th>意味</th><th>取込時の扱い</th></tr></thead><tbody>
+        <tr><td>id</td><td>予定の一意な識別子。メンバーIDとは別。</td><td>任意。最大120バイト。省略時は内容から固定IDを生成。</td></tr><tr><td>memberId</td><td>予定の所有ユーザー／試験室。</td><td>必須。登録済みの内部IDに一致。</td></tr><tr><td>date / endDate</td><td>開始日／終了日。</td><td>開始日は必須。YYYY-MM-DDの実在日。終了日省略は同日。</td></tr><tr><td>start / end</td><td>開始時刻／終了時刻。</td><td>必須。同日では終了が開始より後。取込では終了24:00も許容。</td></tr><tr><td>timePreset</td><td>custom／all-day／morning／afternoon。</td><td>省略時custom。プリセットと時刻は一致が必要。</td></tr><tr><td>title / location</td><td>件名／場所。</td><td>件名必須、場所任意。各最大1000バイト。</td></tr><tr><td>category</td><td>予定種別名。</td><td>必須。登録済み種別と完全一致。</td></tr><tr><td>memo / private</td><td>メモ／表示用の非公開フラグ。</td><td>任意。メモ最大20000バイト。privateは真偽値。</td></tr>
+      </tbody></table>
+      <p class="small">表の必須条件・上限はJSON取込時に適用する。場所を持たない予定データは空欄として扱う。</p>
+      <h3>9-3．JSONの用途と公開範囲</h3>
+      <table><thead><tr><th>種類</th><th>構造・用途</th><th>公開可否</th></tr></thead><tbody>
+        <tr><td>内部祝日保存用</td><td>holidays.json。祝日一覧・更新日時・初期データの出典情報。管理者CSV取込で追加する。</td><td>非公開。公開用は必要項目だけを別ファイルへ出力。</td></tr>
+        <tr><td>予定取込用</td><td><code>{"schedules":[...]}</code>等。予定を現在のDBへ追加。</td><td>非公開。件名・場所・メモを含む。</td></tr>
+        <tr><td>公開空き状況用</td><td>schemaVersion 2、sourceVersion、updatedAt、rangeStart／rangeEnd、rooms、availability。状態はreserved／maintenance／morning_available／afternoon_available。</td><td>公開可。専用出力に限定。</td></tr>
+        <tr><td>公開祝日用</td><td>schemaVersion 1、revision、updatedAt（生成日時）、years、holidays（日付→名称）。内部保存JSONの出典メタ情報・パス等を除く。</td><td>公開可。public-holidays.jsonとしてSFTP配信。</td></tr>
+        <tr><td>バックアップ用</td><td>payload＋sha256。payload内に形式・作成日時・基準日・DB版・state・互換アカウント・管理者ハッシュ・任意の採番カウンター。</td><td>厳格に非公開。DB復元用。</td></tr>
+      </tbody></table>
+    </section>
+
+    <section id="migration">
+      <h2>10．予定JSON取込・旧アプリ変換</h2>
+      <h3>10-1．スケジューラ内の一括登録</h3>
+      <table class="requirements"><thead><tr><th>ID</th><th>要件</th><th>内容</th></tr></thead><tbody>
+        <tr><td>IMP-01</td><td>形式・権限</td><td>管理者専用。予定配列、schedulesを持つオブジェクト、本システムの整合性確認済みバックアップから予定だけを読み込む。1ファイル最大1MiB・1〜5000件。</td></tr>
+        <tr><td>IMP-02</td><td>確認後の登録</td><td>全件を検証し、総件数・新規件数・登録済み件数・先頭20件を表示。確認段階ではDBを変更しない。承認後にDB取引で一括追加する。</td></tr>
+        <tr><td>IMP-03</td><td>検証・競合</td><td>日付・時刻・型・参照ユーザー・種別等を検証。1件でも不正なら全件中止。確認後にDB版が変われば確認をやり直す。未登録ユーザー・種別の自動作成はしない。</td></tr>
+        <tr><td>IMP-04</td><td>重複・既存保持</td><td>同じID・同じ内容は除外。既存IDと内容が異なる場合やファイル内ID重複は全件中止。異なるIDなら同じ内容でも別予定として追加する。既存予定を上書き・削除しない。</td></tr>
+        <tr><td>IMP-05</td><td>対象範囲</td><td>過去・未来の予定を取り込める。アカウント・権限・パスワードは変更しない。取込は操作履歴と公開JSON再生成へ連携する。</td></tr>
+      </tbody></table>
+      <h3>10-2．独立したオフライン変換ツール</h3>
+      <p>配布HTML1個をPCのChrome／Edge等で開いて使用する。PHP・Python・Node・Webサーバーは実行時に不要。ユーザー別フォルダ・月別ファイルを一括読込し、ツール上でKPTC内部ユーザーIDを指定する。必要ならKPTCバックアップ等からユーザー一覧だけを参照する。</p>
+      <table class="requirements"><thead><tr><th>ID</th><th>要件</th><th>内容</th></tr></thead><tbody>
+        <tr><td>CNV-01</td><td>読込・文字コード</td><td>CP932のYYYYMM.sch／YYYYMM.dtlを、フォルダ・年月で対応付ける。固定バイト位置で分離し、元ファイルは変更しない。最大1000ファイル・合計50MiB・100000予定。</td></tr>
+        <tr><td>CNV-02</td><td>項目変換</td><td>年月と日から開始日、時刻が両方空欄なら終日。113〜114バイトは開始日を含む日数。場所はlocation、詳細メモはmemo。表示・通知・色コードは無視し、privateはfalse。</td></tr>
+        <tr><td>CNV-03</td><td>予定種別</td><td>「休暇」「機器点検」「機器利用」「キャンセル待ち」「所内会議」「出張・外出」の6種を保持し、それ以外と空欄は「その他」。手動対応づけは不要。</td></tr>
+        <tr><td>CNV-04</td><td>不明な形式</td><td>欠落メモ・不正日付・片方だけの時刻空欄等はエラー。期間00は既定でエラー、明示設定時だけ単日にして警告。メモ区切りはカンマ保持／改行変換を選択。</td></tr>
+        <tr><td>CNV-05</td><td>出力</td><td>1件でもエラーなら予定JSONを出さず、確認レポートを出す。正常時は1MiB・5000件以下に自動分割し、JSONと変換レポートを利用者が保存する。</td></tr>
+        <tr><td>CNV-06</td><td>ID・プライバシー</td><td>登録先ユーザー・年月・元の行位置から固定予定IDを生成。外部通信・Cookie・Local Storage等への永続保存を行わない。ファイル選択と変換はPC内のメモリで処理する。</td></tr>
+      </tbody></table>
+      <p class="small">元ファイルの行順変更後の再変換や月またぎの重複収録には確認が必要。同一内容候補は警告するが自動削除しない。ブラウザ／OSの履歴や一時領域、利用者が保存したJSON・レポートまで痕跡が残らないという保証はない。</p>
+    </section>
+
+    <section id="backup">
+      <h2>11．バックアップ・復元要件</h2>
+      <table class="requirements"><thead><tr><th>ID</th><th>要件</th><th>内容</th></tr></thead><tbody>
+        <tr><td>BKP-01</td><td>定期実行・世代</td><td>毎日22時、日本時間で最新JSON1ファイルへ置換。日次の過去世代を増やさない。新しいバックアップ作成に失敗した場合は直前の正常ファイルを保持する。</td></tr>
+        <tr><td>BKP-02</td><td>対象予定</td><td>バックアップ基準日以降に終了する予定。未来側の上限を設けず、過去開始でも継続中なら含む。本番DBから過去予定を削除するものではない。</td></tr>
+        <tr><td>BKP-03</td><td>対象管理情報</td><td>ユーザー・試験室・予定種別・互換アカウント・管理者ハッシュ・採番カウンターを保持。過去に終了した予定・操作履歴・内部祝日JSON・env・共通鍵・画像は日次JSONに含めない。</td></tr>
+        <tr><td>BKP-04</td><td>検証・権限</td><td>読取専用トランザクション、一時ファイル、SHA-256整合性確認、一時SQLiteへの復元試験、ロック、原子的置換。JSONは原則600、作成ディレクトリ700。</td></tr>
+        <tr><td>BKP-05</td><td>復元</td><td>CLIでJSONから別名の新しいSQLiteを作る。実DBへ自動上書きしない。管理者が停止・確認・破損DB退避・切替・再ログイン・動作確認を実施。</td></tr>
+        <tr><td>BKP-06</td><td>更新前保全</td><td>通常更新前は、過去予定も含む完全SQLite、内部祝日JSON、env・鍵・実行中イメージ等を別途退避。ID移行の自動退避は日次JSONの世代保存とは別の一時保全策として扱う。</td></tr>
+      </tbody></table>
+      <p>日次バックアップの保存先は<code>/var/lib/kptc-scheduler/backups/scheduler-latest.json</code>とする。<code>KPTC_SCHEDULER_BACKUP_JSON</code>で変更できる。内部祝日JSON・env・鍵・画像は別途保全し、公開用JSONや予定取込用JSONと取り違えない。</p>
+      <p class="warning">復元できるのは保存された内容だけである。最終成功後の変更、対象外の過去予定・履歴は戻せない。意味上の誤削除や誤入力が翌日の正常データとして保存されると、最新版1世代だけでは元へ戻せない。同一サーバー故障への備えには、別媒体への保全を別途定める。RPO／RTOの保証値は未設定。</p>
+      <p>復元DBの版が配信済みJSONより古い場合、正常データを古い世代として拒否し得る。配信を止め、outbox・状態JSON・公開先JSONの退避と再生成を管理者が行う。ID移行後に旧コードだけへ戻さず、DB・設定・イメージの組合せも確認する。</p>
+    </section>
+
+    <section id="nonfunctional">
+      <h2>12．非機能・セキュリティ要件</h2>
+      <table class="requirements"><thead><tr><th>ID</th><th>分類</th><th>条件・実装範囲</th></tr></thead><tbody>
+        <tr><td>NFR-01</td><td>環境・技術</td><td>本番標準はUbuntu 24.04＋Docker Compose。内部はPHP 8.4＋Apache＋SQLite、公開はNginx、配信はPython 3.13＋OpenSSH。開発時はNode.js 22.13以上＋pnpm、React 19.2.6／Vite 8.0.13／TypeScript 5.9.3を使用する（基準コードの版）。</td></tr>
+        <tr><td>NFR-02</td><td>永続化・分離</td><td>コンテナ再作成後もDB・バックアップを保持。内部DB／outbox／配信状態／公開JSONのVolumeを分け、Calendarに内部DBをマウントしない。秘密設定を配布物やGitへ含めない。</td></tr>
+        <tr><td>NFR-03</td><td>アクセス境界</td><td>Schedulerは許可IP・VPN等の内部向け制限、Calendarは公開向け。IP制御とHTTPS証明書・終端は管理者の外部プロキシ等で設定。Dockerポート公開を含む実効的な接続元制限が必要。</td></tr>
+        <tr><td>NFR-04</td><td>HTTP・ヘッダー</td><td>プロキシが適切にパスを除去・転送し、token、Cookie、X-CSRF-Tokenを保持。Scheduler APIや公開JSONを不適切にキャッシュしない。HTTP直結試験とHTTPS本番でCookieを正しく切替。</td></tr>
+        <tr><td>NFR-05</td><td>公開面の縮小</td><td>公開コンテナは非root・読取専用を基本とし、GET／HEADの静的配信だけを行う。PHP・隠しファイル・任意のdataパス・一覧表示を拒否し、固定の公開JSONだけを公開。</td></tr>
+        <tr><td>NFR-06</td><td>障害時の整合性</td><td>予定保存・取込で取引と版番号を用い、生成・配信で一括置換・ロック・世代検証を用いる。配信障害と内部保存障害を分けて扱い、不正データを空きとして公開しない。</td></tr>
+        <tr><td>NFR-07</td><td>時刻・暦</td><td>token鍵の日付だけはgmdateによるUTC。予定の日付・公開3か月・日次22時は日本時間を基準とする。サーバーと端末の時計・cron設定を運用時に確認する。</td></tr>
+        <tr><td>NFR-08</td><td>運用保守</td><td>ビルド前01_sourceと配布用02_releaseを分離し、SHA256SUMSを生成。DB・秘密値とコードを別管理し、既存envをひな形で上書きしない。</td></tr>
+      </tbody></table>
+      <p class="warning">入口のCBC tokenには、独立したMAC／署名、発行時刻・nonceによる一度限りの使用、職員本人の照合はない。日付による鍵切替はこれらの代替ではない。既定の固定文字列を本番秘密値に使わず、管理された十分な秘密値とHTTPS・ネットワーク制限を併用する。利用者本人の照合は社内入口側の認証に依存する。</p>
+      <p>URLにtokenを含むため、アクセスログ・共有URL・ブラウザ履歴等での取扱いにも注意する。CookieのHttpOnly・SameSite等やCSRF対策があっても、端末管理・拡張機能・OS権限・既存HPの保守まで保証するものではない。設定変更時はサーバー管理者の確認を要する。</p>
+    </section>
+
+    <section id="operations">
+      <h2>13．構築・更新・運用要件</h2>
+      <h3>13-1．構築・更新</h3>
+      <p>新規構築では、両サーバーの環境設定・SFTPの受信権限・外部プロキシを準備し、Originの2サービスとTamanegiのCalendarを起動する。初期設定後、内部予定の保存と両JSONの公開を個別に確認する。</p>
+      <p>更新では、DB・内部祝日JSON・env・鍵・稼働イメージを退避した後、各サーバーのプログラムと配布物を同じ版へそろえる。利用中のデータVolumeは削除しない。</p>
+      <p>Schedulerだけを先行して試験する場合は、OriginのSchedulerだけを起動・更新する。配信担当・Calendarの未起動による公開配信の警告と、内部の共有保存失敗は区別する。追加起動の際もDBを作り直さない。</p>
+      <h3>13-2．成果物の配置</h3>
+      <pre class="schema"><code>01_source/                  ビルド前の画面・PHP・配信・変換原本とテスト
+  origin/shared/            Scheduler／Calendarの原本
+  publisher/                Python配信担当／共有サーバー用PHP補助処理
+  tools/legacy-converter/   独立変換ツールの原本
+02_release/                 完成済み配布物
+  origin/Scheduler/         PHP入口・内部API・管理CLI・JS／CSS
+  tamanegi/Calendar/        静的HTML・JS／CSS・画像（PHPなし）
+  renkon/                   社内入口の模擬サイト
+  converter/                PCで開く単体HTML
+docker/ ＋ compose.*.yaml   サービス定義・Dockerfile・設定例
+docs/                       本書・HTML構築手順・取込等の説明
+実DB／実env／鍵／ログ／JSON  リポジトリの外の環境別データ</code></pre>
+      <p>tsx／tsは開発用の原本で、ビルドでブラウザ用JS／CSSへ変換する。Schedulerの画面入口はtoken検証のPHPとビルドHTMLを合わせたindex.php、Calendarはindex.html。配布フォルダだけでDockerビルドが完結するわけではなく、Docker定義・配信原本等も必要である。</p>
+      <h3>13-3．標準の監視・運用分担</h3>
+      <table><thead><tr><th>対象</th><th>Docker標準</th><th>運用上の確認</th></tr></thead><tbody><tr><td>公開JSON生成</td><td>変更保存後＋5分ごと。</td><td>DBの現行版・3か月範囲・出力エラー。</td></tr><tr><td>配信担当</td><td>30秒周期。healthcheckは60秒周期。</td><td>最後の成功日時・エラー回数・権限・送信先。</td></tr><tr><td>内部配信監視</td><td>生成とずらした5分周期。</td><td>ok／pending／stale。Webプロセスのhealthyだけで判断しない。</td></tr><tr><td>バックアップ</td><td>日本時間22時。</td><td>最終成功・JSON整合性・非公開権限・復元試験。</td></tr><tr><td>構成・脆弱性更新</td><td>管理者による定期確認。</td><td>PHP・Nginx・Python・OpenSSH・OS・ライブラリ。頻度と担当は個別に決める。</td></tr></tbody></table>
+      <p>一般利用者は保存失敗を放置せず管理者へ連絡する。アプリ管理者は名簿・種別・公開対象の業務確認を行う。サーバー管理者はIP制御・証明書・鍵・Volume・定期実行・退避と復旧を担当する。メール等の自動障害通知は提供範囲に含めない。</p>
+    </section>
+
+    <section id="acceptance">
+      <h2>14．受入条件</h2>
+      <p>導入・更新後は、対象環境で次の条件を確認して利用を開始する。</p>
+      <table class="requirements"><thead><tr><th>ID</th><th>対象</th><th>合格条件</th></tr></thead><tbody>
+        <tr><td>AT-01</td><td>入口・権限</td><td>有効tokenで一般モードを開け、不正token・直接アクセスを拒否。一般から管理APIを実行できない。</td></tr>
+        <tr><td>AT-02</td><td>管理者切替</td><td>正しいパスワードで切替、失敗回数制限、一般へ戻る動作と切替後の保存を確認。</td></tr>
+        <tr><td>AT-03</td><td>期間・入力</td><td>現在週、日／週／月移動、7日表示、長い名前、複数日・終日・午前・午後・場所の保持。</td></tr>
+        <tr><td>AT-04</td><td>予定操作</td><td>セルからの作成、移動確認の承認／取消、他ユーザーへの移動、複数選択・貼付・削除・キー操作。</td></tr>
+        <tr><td>AT-05</td><td>保存・競合</td><td>再読み込み後も予定が残る。無操作の保存ループなし。同時編集・403・通信失敗時に未保存変更を失わず、再試行できる。</td></tr>
+        <tr><td>AT-06</td><td>ID移行</td><td>更新前後の件数一致、所属別e／t採番、予定・アカウント・画像の対応、自動退避と一度限りの移行。</td></tr>
+        <tr><td>AT-07</td><td>採番と管理</td><td>新規は続き番号、並べ替えで不変、欠番不使用、所属変更時の引継ぎ、任意ID指定の拒否。</td></tr>
+        <tr><td>AT-08</td><td>JSON取込</td><td>確認だけでは未登録、全件登録・保持、同一IDの除外、異内容ID衝突・不正1件で全件中止。</td></tr>
+        <tr><td>AT-09</td><td>オフライン変換</td><td>ネットワークなしで一括読込・ユーザー指定・6種以外のその他化・期間・場所・メモ・分割JSONを確認。</td></tr>
+        <tr><td>AT-10</td><td>公開範囲</td><td>公開対象だけが出力され、JSONに内部件名・場所・メモ・個人／認証情報がない。</td></tr>
+        <tr><td>AT-11</td><td>空き判定</td><td>午前・午後・両方・点検・満室月、土日祝の日付表示、室と画像の一致を確認。</td></tr>
+        <tr><td>AT-12</td><td>配信障害</td><td>転送停止・不正／古いJSONで最後の正常情報を維持し、警告・監視・復旧後の再送を確認。</td></tr>
+        <tr><td>AT-13</td><td>永続化・復元</td><td>コンテナ再作成でDB保持。日次JSONの範囲・権限・採番カウンター、新DBへの復元と切替を試験。</td></tr>
+        <tr><td>AT-14</td><td>環境境界</td><td>未許可IPからScheduler拒否、公開PHP等拒否、Cookie・プロキシパス・静的JSONキャッシュを確認。</td></tr>
+        <tr><td>AT-15</td><td>段階更新</td><td>単独更新でCalendarを起動せず、追加起動で内部DBを作り直さない。ID移行後の復旧が旧コードだけに依存しない。</td></tr>
+        <tr><td>AT-16</td><td>祝日管理・配信</td><td>管理者CSV取込の追加・重複・名称相違・不正行を確認。内部保存とSFTP配信後のrevisionが一致し、日・週・月表示、公開側の祝日・営業日判定へ反映される。未収録年は空き扱いせず案内する。</td></tr>
+      </tbody></table>
+      <p>既存の自動試験には、画面原本・同期、token、HTTP通信、バックアップ、JSON取込、内部ID、配信、独立変換ツールを対象とする定義がある。これらは実環境のプロキシ・鍵・通信経路・端末表示の受入試験を代替しない。</p>
+    </section>
+
+    <section id="limits">
+      <h2>15．制約と運用上の確認事項</h2>
+      <p>利用範囲を判断する際は次の制約を考慮し、運用担当者・対象端末・保全方針を定める。</p>
+      <table><thead><tr><th>区分</th><th>仕様上の制約</th><th>運用上の確認</th></tr></thead><tbody>
+        <tr><td>本人識別・権限</td><td>入口の3桁IDと内部個人アカウントは未連動。個人別の権限・監査主体を保証しない。</td><td>個人別の認証・権限を前提とせず、社内入口側で利用者を認証する。</td></tr>
+        <tr><td>tokenの完全性</td><td>CBC暗号化のみで、独立した改ざん検出・発行時刻・再利用防止を持たない。</td><td>社内入口の認証・HTTPS・ネットワーク制限を併用する。</td></tr>
+        <tr><td>機密予定</td><td>privateは識別フラグであり、内部閲覧者からの詳細秘匿機能ではない。</td><td>内部利用者へ共有できない機密情報は登録しない。</td></tr>
+        <tr><td>暦</td><td>Schedulerは1955〜2027年の初期JSONと管理者CSV追加取込。公開CalendarはSFTPで受信する祝日JSONを使用。表示年が未収録なら表示を準備中にする。</td><td>将来年の公式CSVをOriginへ追加しTamanegiへ配信。自動取得・自動計算はない。内部祝日JSONは日次予定バックアップ外のため別途保全。</td></tr>
+        <tr><td>検索・同期</td><td>検索はメンバー名・所属。予定全文検索・他端末への常時自動更新はない。</td><td>検索対象と再読み込みが必要な場面を利用者へ周知する。</td></tr>
+        <tr><td>予約の業務制約</td><td>重複予約の禁止、承認、キャンセル待ちの自動繰上げ、営業日限定登録はない。空き表示は入力予定の集計。</td><td>予約重複・キャンセル待ちの調整担当と連絡方法を定める。</td></tr>
+        <tr><td>複数日・旧データ</td><td>公開集計は各日同じ時間窓。旧アプリのメモ区切り・月またぎ重複は実データで確認が必要。</td><td>移行前の少数サンプル照合と期間の意味の確認。</td></tr>
+        <tr><td>保存・保全</td><td>日次JSONは最新版1世代・当日以降の予定。DB内の過去予定・履歴の自動整理や世代保管期間は未設定。</td><td>保存年限、別媒体保全、誤削除からの回復範囲を決める。</td></tr>
+        <tr><td>性能・可用性</td><td>同時利用者数、総予定数、応答時間、稼働率、RPO／RTOに測定済み保証値はない。HA構成もない。</td><td>本番データ量で負荷・復元試験を行い、利用上限・連絡先・復旧目標を決める。</td></tr>
+        <tr><td>端末・運用</td><td>PC／モバイル対応CSSはあるが、全機種・全ブラウザの保証表はない。障害メール通知はない。</td><td>対象端末・ブラウザ版・通知先・点検頻度を定める。</td></tr>
+      </tbody></table>
+      <p class="note">本番移行の承認では、機能だけでなく、本人識別・非公開の意味・対象年の祝日・公開対象室・保存方針・復旧責任を確認する。</p>
+    </section>
+
+    <section id="references">
+      <h2>16．関連資料・用語・変更履歴</h2>
+      <h3>16-1．参照資料</h3>
+      <ul><li><a href="KPTC_Scheduler_Docker構築手順書.html">Docker構築手順書（HTML）</a>：構成図、env、HTTP／HTTPS、単独更新・Calendar追加、復旧、Q＆A。</li><li><a href="KPTC_Scheduler_内部ID体系.md">内部ID体系</a>：採番・既存DB移行・カレンダー対応。</li><li><a href="KPTC_Scheduler_JSON予定取込.md">JSON予定取込</a>：形式と操作方法。</li><li><a href="KPTC_既存データJSON変換ツール_使い方.md">オフライン変換ツールの使い方</a>／<a href="既存スケジューラ_変換仕様メモ.md">旧データ形式の解析メモ</a>。</li><li>実装根拠：<code>api.php</code>、<code>auth.php</code>、<code>portal-access.php</code>、<code>member-id-scheme.php</code>、<code>schedule-import.php</code>、<code>availability-*.php</code>、<code>scheduler-backup.php</code>、画面原本・同期処理・配信処理、Docker／Compose／cron定義。</li></ul>
+      <p class="small">Markdown形式の関連資料は、ブラウザで整形表示されない場合はテキストエディターで開く。関連資料と設定・挙動が一致しない場合は、利用する配布物の版を確認する。</p>
+      <h3>16-2．用語</h3>
+      <table class="two"><thead><tr><th>用語</th><th>解説</th></tr></thead><tbody>
+        <tr><td>Origin／Tamanegi／renkon</td><td>内部システムの設置先、公開カレンダーの設置先、社内入口の検証用サイト。</td></tr><tr><td>SQLite／JSON</td><td>予定等を蓄える1つのDBファイルと、項目名・値を文字で並べる受渡し用の形式。</td></tr><tr><td>ビルド／イメージ／コンテナ</td><td>原本から配布物を作る処理、実行に必要なソフトをまとめた型、その型から動かす実行単位。</td></tr><tr><td>Volume／outbox</td><td>コンテナを作り直しても残す保存場所と、公開用JSONをいったん置く出力領域。</td></tr><tr><td>token／セッション／CSRF</td><td>入口で渡す確認用の値、利用状態を継続して管理する仕組み、意図しない更新要求を防ぐ確認の仕組み。</td></tr><tr><td>リバースプロキシ／IP制御</td><td>利用者の接続を内部サービスへ振り分ける入口と、接続元の住所に相当する番号による許可制限。</td></tr><tr><td>HTTP／HTTPS／SFTP</td><td>Webの通信方式、その暗号化された方式、鍵等で相手を確認してファイルを送る別の方式。</td></tr><tr><td>SHA-256／ハッシュ</td><td>内容から一定の長さの確認値を作る計算。元データを秘密にする暗号化とは別の処理。</td></tr><tr><td>取引／版番号／一括置換</td><td>全件成功か全件中止をまとめるDB処理、データの新旧を識別する番号、完成したファイルへ一度で入れ替える処理。</td></tr><tr><td>RPO／RTO</td><td>障害時に失ってよいデータ期間の目標と、利用再開までに許される時間の目標。</td></tr>
+      </tbody></table>
+      <h3>16-3．変更履歴</h3>
+      <table class="history"><thead><tr><th>日付</th><th>変更内容</th></tr></thead><tbody><tr><td>2026-11-28</td><td>Origin／Tamanegiの構成、祝日JSON連携、機能・データ・保全・受入条件を整理。</td></tr></tbody></table>
+    </section>
+  </article>
+</main>
+<footer>KPTC Scheduler 要件定義書 ／ 文書版1.3 ／ 2026年11月28日</footer>
+</body>
+</html>

@@ -1,6 +1,7 @@
 """実ファイルを使うlocal配信と、SFTPの権限制限・失敗時保持を検証します。"""
 import importlib.util
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -20,13 +21,21 @@ def payload(version=10):
     return {"schemaVersion": 2, "sourceVersion": version, "updatedAt": NOW.isoformat(), "rangeStart": "2026-11-01", "rangeEnd": "2027-01-31", "rooms": [{"id": "m6", "name": "試験室", "image": "m6.png", "description": ""}], "availability": {"m6": {"2026-11-06": "reserved"}}}
 
 
+def holiday_payload(holidays=None, now=NOW):
+    holidays = dict(sorted((holidays or {"2026-11-03": "文化の日", "2027-01-01": "元日"}).items()))
+    canonical = json.dumps(holidays, ensure_ascii=False, separators=(",", ":")).replace("/", "\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return {"schemaVersion":1,"revision":hashlib.sha256(canonical.encode()).hexdigest(),"updatedAt":now.isoformat(),"years":sorted({int(day[:4]) for day in holidays}),"holidays":holidays}
+
+
 class DeliveryTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="kptc-delivery-")
         self.root = Path(self.temporary.name)
-        self.env = {"KPTC_AVAILABILITY_SOURCE_JSON": str(self.root / "outbox/public-availability.json"), "KPTC_AVAILABILITY_LOCAL_JSON": str(self.root / "public/public-availability.json"), "KPTC_AVAILABILITY_STATUS_JSON": str(self.root / "status/status.json")}
+        self.env = {"KPTC_AVAILABILITY_DELIVERY_MODE":"local", "KPTC_AVAILABILITY_SOURCE_JSON": str(self.root / "outbox/public-availability.json"), "KPTC_AVAILABILITY_LOCAL_JSON": str(self.root / "public/public-availability.json"), "KPTC_AVAILABILITY_STATUS_JSON": str(self.root / "status/status.json")}
         self.source = Path(self.env["KPTC_AVAILABILITY_SOURCE_JSON"])
         self.source.parent.mkdir()
+        self.holiday_source = self.source.parent / "public-holidays.json"
+        self.holiday_source.write_text(json.dumps(holiday_payload()))
         self.output = Path(self.env["KPTC_AVAILABILITY_LOCAL_JSON"])
 
     def tearDown(self):
@@ -45,7 +54,8 @@ class DeliveryTest(unittest.TestCase):
         self.assertTrue(worker.once(NOW + timedelta(seconds=30)))
         self.assertEqual(self.output.stat().st_mtime_ns, before)
         self.assertEqual(worker.status()["sourceVersion"], 10)
-        self.assertEqual(len(list(self.output.parent.iterdir())), 1)
+        self.assertEqual(len(list(self.output.parent.iterdir())), 2)
+        self.assertEqual(worker.status()["holidayRevision"],holiday_payload()["revision"])
 
     def test_invalid_private_information_never_replaces_good_json(self):
         self.write(payload())
@@ -112,6 +122,7 @@ class DeliveryTest(unittest.TestCase):
             self.assertNotIn("shell", runner.call_args.kwargs)
             batch = runner.call_args.kwargs["input"]
             self.assertIn('rename "/data/.public-availability.json.upload" "/data/public-availability.json"', batch)
+            self.assertIn('rename "/data/.public-holidays.json.upload" "/data/public-holidays.json"', batch)
             self.assertTrue(worker.once(NOW + timedelta(seconds=30)))
             self.assertEqual(runner.call_count, 1)
         self.assertFalse(self.output.exists())
@@ -146,6 +157,7 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual(json.loads(final.read_bytes()), payload())
         self.assertEqual(final.stat().st_mode & 0o777, 0o644)
         self.assertFalse((remote / ".public-availability.json.upload").exists())
+        self.assertEqual(json.loads((remote / "public-holidays.json").read_bytes()),holiday_payload())
 
     def test_sftp_configuration_injection_and_excessive_key_permissions_rejected(self):
         env = self.sftp_env()
@@ -158,9 +170,10 @@ class DeliveryTest(unittest.TestCase):
 
     def test_php_export_to_local_delivery_does_not_expose_schedule_details(self):
         # 実際のPHP集計コードを通したJSONを、そのまま配信担当へ渡します。
-        source = ROOT / "origin/shared/public/availability-json.php"
+        source = ROOT / "origin/shared/public/availability-publisher.php"
         code = 'require $argv[1]; $state=["members"=>[["id"=>"m6","name"=>"電波暗室","group"=>"試験室"],["id"=>"m7","name"=>"電材室","group"=>"試験室"],["id"=>"m8","name"=>"電子情報研究室","group"=>"試験室"]],"schedules"=>[["memberId"=>"m6","date"=>date("Y-m-d"),"endDate"=>date("Y-m-d"),"start"=>"09:00","end"=>"17:00","category"=>"機器利用","title"=>"PRIVATE-SCHEDULE","memo"=>"PRIVATE-MEMO"]]]; kptc_store_public_availability(kptc_build_public_availability($state,42));'
-        result = subprocess.run(["php", "-r", code, str(source)], env={**os.environ, "KPTC_PUBLIC_AVAILABILITY_JSON": str(self.source)}, capture_output=True, text=True)
+        code = code.replace('kptc_store_public_availability(kptc_build_public_availability($state,42));','kptc_publish_availability($state,42);')
+        result = subprocess.run(["php", "-r", code, str(source)], env={**os.environ, "KPTC_PUBLIC_AVAILABILITY_JSON":str(self.source), "KPTC_PUBLIC_HOLIDAYS_JSON":str(self.holiday_source), "KPTC_SCHEDULER_HOLIDAYS_JSON":str(self.root / "private-holidays.json")}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         raw = self.source.read_bytes()
         self.assertNotIn(b"PRIVATE-SCHEDULE", raw)
@@ -177,6 +190,33 @@ class DeliveryTest(unittest.TestCase):
         result = subprocess.run(["php", str(adapter), str(contract)], env={**os.environ, **self.env}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(self.output.read_bytes(), good)
+
+
+    def test_bad_or_missing_holiday_file_never_publishes_availability_only(self):
+        self.write(payload())
+        worker = delivery.Delivery(self.env)
+        self.assertTrue(worker.once(NOW))
+        good = self.output.read_bytes()
+        good_holiday = worker.holiday_local_path.read_bytes()
+        self.write(payload(11))
+        for bad in [{**holiday_payload(),"privatePath":"secret"},{**holiday_payload(),"years":[2026]},{**holiday_payload(),"revision":"0"*64}]:
+            self.holiday_source.write_text(json.dumps(bad))
+            self.assertFalse(worker.once(NOW))
+            self.assertEqual(self.output.read_bytes(),good)
+            self.assertEqual(worker.holiday_local_path.read_bytes(),good_holiday)
+        self.holiday_source.unlink()
+        self.assertFalse(worker.once(NOW))
+
+    def test_holiday_change_alone_triggers_sftp(self):
+        self.write(payload())
+        worker = delivery.Delivery(self.sftp_env())
+        with patch.object(delivery.subprocess,"run",return_value=subprocess.CompletedProcess([],0)) as runner:
+            self.assertTrue(worker.once(NOW))
+            new_holidays=holiday_payload({"2026-11-03":"文化の日","2027-01-01":"元日","2028-01-01":"元日"})
+            self.holiday_source.write_text(json.dumps(new_holidays))
+            self.assertTrue(worker.once(NOW))
+            self.assertEqual(runner.call_count,2)
+            self.assertEqual(worker.status()["holidayRevision"],new_holidays["revision"])
 
 
 if __name__ == "__main__":

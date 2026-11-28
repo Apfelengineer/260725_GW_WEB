@@ -1,7 +1,7 @@
 /** 配布版を一時PHPサーバーで動かし、renkon→origin→APIを実通信で検証します。 */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ const temporary = await mkdtemp(join(tmpdir(), 'kptc-cbc-test-'));
 const base = 'http://127.0.0.1:18903';
 const server = spawn('php', ['-S','127.0.0.1:18903','-t',fileURLToPath(new URL('../../02_release/', import.meta.url))], {
   env: {...process.env, KPTC_INTERNAL_SCHEDULER_DB:join(temporary,'test.sqlite'),
+    KPTC_INTERNAL_CONFIG_FILE:'', KPTC_SCHEDULER_HOLIDAYS_JSON:join(temporary,'holidays.json'),
     KPTC_PUBLIC_AVAILABILITY_JSON:join(temporary,'public.json'),
     KPTC_AVAILABILITY_STATUS_JSON:join(temporary,'status.json'),
     KPTC_SESSION_COOKIE_SECURE:'0', KPTC_RENKON_SCHEDULER_URL:base+'/origin/Scheduler/', KPTC_PORTAL_TOKEN_KEY:'SecretKey'},
@@ -44,6 +45,8 @@ try {
   const payload = await bootstrap.json();
   assert.equal(payload.portalUserId,'007');
   assert.equal(payload.role,'user');
+  assert.equal(payload.holidays.count,1067);
+  assert.equal(Object.keys(payload.holidays.years).length,73);
   cookie = bootstrap.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') || cookie;
   const createdSchedule = {
     id:'delta-test-schedule', memberId:payload.state.members[0].id,
@@ -73,6 +76,14 @@ try {
   const post = (action, payload, data) => fetch(base+'/origin/Scheduler/api.php?action='+action, {
     method: 'POST', headers: { cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': payload.csrfToken }, body: JSON.stringify(data),
   });
+  const holidayCsv = '国民の祝日・休日月日,国民の祝日・休日名称\r\n2027/1/1,元日\r\n2027/1/11,別名称\r\n2028/1/1,元日\r\n';
+  async function uploadHolidays(operation, payload, csv=holidayCsv, revision='', token=payload.csrfToken) {
+    const form = new FormData();
+    form.append('file',new Blob([csv],{type:'text/csv'}),'syukujitsu.csv');
+    form.append('operation',operation);form.append('revision',revision);
+    return fetch(base+'/origin/Scheduler/api.php?action=import-holidays',{method:'POST',headers:{cookie,'X-CSRF-Token':token},body:form});
+  }
+  assert.equal((await uploadHolidays('preview',payload)).status,403,'Holiday import requires admin');
   const empty = { scheduleUpserts: [], scheduleDeleteIds: [] };
   const noChange = await post('save-delta', savedPayload, { version: savedPayload.version, delta: empty });
   assert.equal(noChange.status, 200);
@@ -83,6 +94,43 @@ try {
   const adminPayload = await admin.json();
   assert.equal(adminPayload.role, 'admin');
   assert.notEqual(adminPayload.csrfToken, savedPayload.csrfToken);
+  assert.equal((await uploadHolidays('preview',adminPayload,holidayCsv,'','wrong-csrf')).status,403);
+  assert.equal((await uploadHolidays('apply',adminPayload,holidayCsv,adminPayload.holidays.revision)).status,409,'Preview required');
+  const publicBefore = await readFile(join(temporary,'public.json'),'utf8');
+  const holidayCheck = await uploadHolidays('preview',adminPayload);
+  assert.equal(holidayCheck.status,200);
+  const holidayPreview = await holidayCheck.json();
+  assert.equal(holidayPreview.holidayImportResult.added,1);
+  assert.equal(holidayPreview.holidayImportResult.skipped,1);
+  assert.equal(holidayPreview.holidayImportResult.conflictCount,1);
+  assert.equal(holidayPreview.holidays.count,1067,'Preview does not add holidays');
+  const holidayApply = await uploadHolidays('apply',adminPayload,holidayCsv,holidayPreview.holidayImportResult.revision);
+  assert.equal(holidayApply.status,200);
+  const holidaySaved = await holidayApply.json();
+  assert.equal(holidaySaved.holidays.count,1068);
+  assert.equal(holidaySaved.holidays.items.find(h=>h.date==='2028-01-01').name,'元日');
+  assert.equal(holidaySaved.holidays.items.find(h=>h.date==='2027-01-11').name,'成人の日');
+  assert.equal(holidaySaved.version,adminPayload.version,'Holiday update does not change schedule version');
+  assert.deepEqual(holidaySaved.state,adminPayload.state,'Holiday update does not change schedules or users');
+  assert.deepEqual(JSON.parse(await readFile(join(temporary,'public.json'),'utf8')).availability,JSON.parse(publicBefore).availability,'Holiday update does not alter room reservation states');
+  const publicHolidays = JSON.parse(await readFile(join(temporary,'public-holidays.json'),'utf8'));
+  assert.equal(publicHolidays.holidays['2028-01-01'],'元日','Holiday CSV also exports public holidays');
+  assert.equal(publicHolidays.revision,holidaySaved.holidays.revision);
+  assert.equal(holidaySaved.availabilityPublish.pending,true,'New holiday revision needs delivery');
+  const holidayDelivery = spawnSync('python3',[fileURLToPath(new URL('../publisher/delivery.py',import.meta.url)),'--once'],{
+    env:{...process.env,KPTC_AVAILABILITY_DELIVERY_MODE:'local',KPTC_AVAILABILITY_SOURCE_JSON:join(temporary,'public.json'),KPTC_AVAILABILITY_STATUS_JSON:join(temporary,'status.json'),KPTC_AVAILABILITY_LOCAL_JSON:join(temporary,'calendar','public-availability.json')},encoding:'utf8',
+  });
+  assert.equal(holidayDelivery.status,0,holidayDelivery.stdout+holidayDelivery.stderr);
+  const receivedHolidays=JSON.parse(await readFile(join(temporary,'calendar','public-holidays.json'),'utf8'));
+  assert.equal(receivedHolidays.holidays['2028-01-01'],'元日');
+  const deliveryChecked=await (await fetch(base+'/origin/Scheduler/api.php?action=bootstrap',{headers:{cookie}})).json();
+  assert.equal(deliveryChecked.availabilityPublish.pending,false,'Both JSONs delivered and holiday revision verified');
+  assert.equal((await uploadHolidays('preview',holidaySaved,'invalid')).status,422);
+  const holidayRecheck = await (await uploadHolidays('preview',holidaySaved)).json();
+  assert.equal(holidayRecheck.holidayImportResult.added,0,'Repeated data creates no duplicates');
+  assert.equal((await uploadHolidays('apply',holidaySaved,holidayCsv+'2028/1/2,changed\r\n',holidayRecheck.holidayImportResult.revision)).status,409,'Changed CSV after preview rejected');
+  const loadedHolidays = await (await fetch(base+'/origin/Scheduler/api.php?action=bootstrap',{headers:{cookie}})).json();
+  assert.equal(loadedHolidays.holidays.count,1068,'Reload retains uploaded holidays');
   const oldToken = await post('save-delta', savedPayload, { version: adminPayload.version, delta: empty });
   assert.equal(oldToken.status, 403, 'Stale CSRF must remain rejected');
   assert.equal((await oldToken.json()).error, 'セッションを確認できません');
@@ -179,7 +227,7 @@ try {
   assert.equal(roomCheck.status,0,roomCheck.stderr);
   assert.deepEqual(JSON.parse(roomCheck.stdout).map(r=>r.id),['t001','t002','t003']);
   assert.deepEqual(JSON.parse(roomCheck.stdout).map(r=>r.image),['m6.png','m7.png','m8.png']);
-  console.log('CBC HTTP: auth/save/import; automatic e/t IDs, new users, no renumber/reuse, department transfer/account links, client ID rejection and public room mapping: OK');
+  console.log('CBC HTTP: auth/save/import; IDs; official holiday CSV, append-only storage, public holiday export/delivery and revision monitoring: OK');
 } finally {
   server.kill('SIGTERM');
   if (server.exitCode === null) await once(server,'exit');

@@ -8,7 +8,9 @@ import { SchedulerSync, type Mutation, type SyncStatus } from "./lib/scheduler-s
 import {
   groupWatcherApi,
   groups,
-  japaneseHolidays,
+  type Holiday,
+  type HolidayImportPreview,
+  type SchedulerHolidays,
   type AuditEntry,
   type AuthAccount,
   type AuthenticatedBootstrapResponse,
@@ -91,9 +93,12 @@ function weekDates(value: Date) {
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }
 
-const defaultPublicAvailabilityUrl = import.meta.env.VITE_KPTC_PUBLIC_AVAILABILITY_URL || "../Calendar";
+const defaultPublicAvailabilityUrl = import.meta.env.VITE_KPTC_PUBLIC_AVAILABILITY_URL || "";
 
 function openRoomAvailability(publicUrl: string) {
+  try {
+    if (!["http:","https:"].includes(new URL(publicUrl).protocol)) throw new Error();
+  } catch { window.alert("公開カレンダーのURLが未設定または不正です。管理者へお問い合わせください。"); return; }
   // スケジューラーを保持したまま、公開用の空き状況を独立したタブで開きます。
   window.open(publicUrl, "_blank", "noopener,noreferrer");
 }
@@ -195,6 +200,8 @@ export default function Home() {
   const [syncError, setSyncError] = useState("");
   const [commandPending, setCommandPending] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [holidayImportOpen, setHolidayImportOpen] = useState(false);
+  const [holidayData, setHolidayData] = useState<SchedulerHolidays | null>(null);
   const mutationRef = useRef<Mutation>({ action: "更新", summary: "共有データを更新" });
   const syncRef = useRef<SchedulerSync | null>(null);
   if (syncRef.current === null) {
@@ -222,6 +229,7 @@ export default function Home() {
     setAdminModePasswordConfigured(payload.adminModePasswordConfigured);
     setPublicAvailabilityUrl(payload.publicAvailabilityPageUrl || defaultPublicAvailabilityUrl);
     setAuthAccounts(payload.authAccounts);
+    setHolidayData(payload.holidays);
     if (payload.role !== "admin") setSection("schedule");
     setAuditLogs(payload.audit);
     setAvailabilityPublish(payload.availabilityPublish);
@@ -233,14 +241,15 @@ export default function Home() {
   }
 
   useEffect(() => {
-    // 初期表示時に共有DBを読み込み、失敗時のみ同梱デモデータへ切り替えます。
+    // 初期表示で共有DBと祝日を取得。失敗時は編集させず原因を表示します。
     let active = true;
     groupWatcherApi.bootstrap().then((payload) => {
       if (!active) return;
       sync.initialize(payload);
       setAuthReady(true);
-    }).catch(() => {
+    }).catch((reason) => {
       if (!active) return;
+      setSyncError(reason instanceof Error ? reason.message : "");
       setServerAvailable(false);
       setSyncStatus("offline");
       setAuthReady(true);
@@ -290,7 +299,7 @@ export default function Home() {
 
   const currentMember = members.find((member) => member.id === currentUserId);
   const defaultTargetMember = currentMember ?? members[0];
-  const canEditSchedule = serverAvailable && syncStatus !== "offline" && !commandPending && !importOpen && (currentRole === "admin" || currentRole === "user");
+  const canEditSchedule = serverAvailable && syncStatus !== "offline" && !commandPending && !importOpen && !holidayImportOpen && (currentRole === "admin" || currentRole === "user");
   const canManageUsers = canEditSchedule && currentRole === "admin";
   const selectedSchedules = selectedScheduleIds.map((id) => schedules.find((item) => item.id === id)).filter((item): item is ScheduleItem => Boolean(item));
   const selectedSchedule = selectedSchedules.length === 1 ? selectedSchedules[0] : null;
@@ -354,6 +363,33 @@ export default function Home() {
     try { await sync.retry(); }
     catch { /* 原因と未保存状態は同期担当が画面へ表示します。 */ }
     finally { setCommandPending(false); }
+  }
+
+  async function previewHolidayImport(file: File): Promise<HolidayImportPreview> {
+    setCommandPending(true);
+    let result!: HolidayImportPreview;
+    try {
+      await sync.command(async payload => {
+        const response = await groupWatcherApi.importHolidays(file, "preview", "", payload.csrfToken);
+        result = response.holidayImportResult;
+        return response;
+      });
+      return result;
+    } finally { setCommandPending(false); }
+  }
+
+  async function applyHolidayImport(file: File, preview: HolidayImportPreview) {
+    setCommandPending(true);
+    let added = 0;
+    try {
+      await sync.command(async payload => {
+        const response = await groupWatcherApi.importHolidays(file, "apply", preview.revision, payload.csrfToken);
+        added = response.holidayImportResult.added;
+        return response;
+      });
+      setHolidayImportOpen(false);
+      setToast(`祝日を${added}件追加しました。公開JSONの配信状態も確認してください`);
+    } finally { setCommandPending(false); }
   }
 
   async function undoAudit(entry: AuditEntry) {
@@ -759,7 +795,7 @@ export default function Home() {
   }
 
   if (!authReady) return <div className="auth-screen"><Logo /><p>共有データを読み込んでいます…</p></div>;
-  if (!currentUserId) return <div className="auth-screen"><Logo /><p>内部サーバーへ接続できません。管理者へお問い合わせください。</p></div>;
+  if (!currentUserId) return <div className="auth-screen"><Logo /><p role="alert">{syncError || "内部サーバーへ接続できません。管理者へお問い合わせください。"}</p></div>;
 
   return (
     <div className="app-shell">
@@ -815,6 +851,7 @@ export default function Home() {
             allMembers={members}
             schedules={schedules}
             categories={categories}
+            holidays={holidayData?.items ?? []}
             editable={canEditSchedule}
             selectedScheduleIds={selectedScheduleIds}
             cutScheduleIds={clipboard?.mode === "cut" ? clipboard.items.map((item) => item.id) : []}
@@ -847,6 +884,7 @@ export default function Home() {
             auditLogs={auditLogs}
             onUndo={undoAudit}
             onChangeAdminPassword={() => setAdminModal("password")}
+            onImportHolidays={() => setHolidayImportOpen(true)}
           />
         )}
       </main>
@@ -860,6 +898,7 @@ export default function Home() {
 
       {pendingMove && <MoveConfirmationModal move={pendingMove} onCancel={cancelScheduleMove} onConfirm={confirmScheduleMove} />}
       {importOpen && currentRole === "admin" && <ScheduleImportModal members={members} categories={categories} onClose={() => setImportOpen(false)} onPreview={previewScheduleImport} onImport={applyScheduleImport} />}
+      {holidayImportOpen && currentRole === "admin" && holidayData && <HolidayImportModal data={holidayData} onClose={() => setHolidayImportOpen(false)} onPreview={previewHolidayImport} onImport={applyHolidayImport} />}
       {adminModal === "enter" && <AdminModeModal configured={adminModePasswordConfigured} onClose={() => setAdminModal(null)} onSubmit={enterAdminMode} />}
       {adminModal === "password" && currentRole === "admin" && <AdminPasswordModal onClose={() => setAdminModal(null)} onSubmit={changeAdminPassword} />}
       {scheduleEditor && canEditSchedule && <ScheduleModal editor={scheduleEditor} members={members} categories={categories} onClose={() => setScheduleEditor(null)} onSubmit={saveSchedule} onDelete={scheduleEditor.mode === "edit" ? () => deleteSchedules([scheduleEditor.item.id]) : undefined} />}
@@ -885,6 +924,7 @@ export default function Home() {
 }
 
 type CalendarInteractionProps = {
+  holidays: Holiday[];
   editable: boolean;
   members: Member[];
   schedules: ScheduleItem[];
@@ -1011,7 +1051,7 @@ function DropCell({ target, selected, editable, className, onSelectCell, onCreat
   );
 }
 
-function WeekGrid({ calendarDate, members, schedules, categories, editable, selectedScheduleIds, cutScheduleIds, selectedCell, onSelectCell, onSelectSchedule, onEditSchedule, onCreateSchedule, onMoveSchedule, onPointerDragStart, onContextMenu, onCellContextMenu }: CalendarInteractionProps & { calendarDate: Date }) {
+function WeekGrid({ calendarDate, holidays, members, schedules, categories, editable, selectedScheduleIds, cutScheduleIds, selectedCell, onSelectCell, onSelectSchedule, onEditSchedule, onCreateSchedule, onMoveSchedule, onPointerDragStart, onContextMenu, onCellContextMenu }: CalendarInteractionProps & { calendarDate: Date }) {
   const dates = weekDates(calendarDate);
   const today = dateAtNoon(new Date());
   return (
@@ -1019,7 +1059,7 @@ function WeekGrid({ calendarDate, members, schedules, categories, editable, sele
       <div className="week-grid seven-days">
         <div className="week-header-row">
           <div className="corner-cell"><span>メンバー</span><small>月曜始まり</small></div>
-          {dates.map((date) => { const holiday = japaneseHolidays.find((item) => item.date === dateKey(date)); return <div className={`day-header ${sameDate(date, today) ? "is-today" : ""} ${date.getDay() === 0 || date.getDay() === 6 ? "weekend" : ""} ${holiday ? "holiday" : ""}`} key={dateKey(date)}><b>{weekdayNames[date.getDay()]}</b><span>{date.getDate()}</span>{holiday && <small>{holiday.name}</small>}</div>; })}
+          {dates.map((date) => { const holiday = holidays.find((item) => item.date === dateKey(date)); return <div className={`day-header ${sameDate(date, today) ? "is-today" : ""} ${date.getDay() === 0 || date.getDay() === 6 ? "weekend" : ""} ${holiday ? "holiday" : ""}`} key={dateKey(date)}><b>{weekdayNames[date.getDay()]}</b><span>{date.getDate()}</span>{holiday && <small>{holiday.name}</small>}</div>; })}
         </div>
         {members.map((member) => (
           <div className="member-schedule-row" key={member.id}>
@@ -1027,7 +1067,7 @@ function WeekGrid({ calendarDate, members, schedules, categories, editable, sele
             {dates.map((date) => {
               const key = dateKey(date);
               const target = { memberId: member.id, date: key };
-              const holiday = japaneseHolidays.some((item) => item.date === key);
+              const holiday = holidays.some((item) => item.date === key);
               const items = schedules.filter((item) => item.memberId === member.id && scheduleOccursOn(item, key)).sort((a, b) => a.start.localeCompare(b.start));
               return (
                 <DropCell key={key} target={target} editable={editable} selected={selectedCell?.memberId === member.id && selectedCell.date === key} className={`schedule-cell ${sameDate(date, today) ? "is-today" : ""} ${date.getDay() === 0 || date.getDay() === 6 ? "weekend" : ""} ${holiday ? "holiday" : ""}`} onSelectCell={onSelectCell} onCreateSchedule={onCreateSchedule} onMoveSchedule={onMoveSchedule} onCellContextMenu={onCellContextMenu}>
@@ -1042,9 +1082,9 @@ function WeekGrid({ calendarDate, members, schedules, categories, editable, sele
   );
 }
 
-function DayView({ calendarDate, members, schedules, categories, editable, selectedScheduleIds, cutScheduleIds, selectedCell, onSelectCell, onSelectSchedule, onEditSchedule, onCreateSchedule, onMoveSchedule, onPointerDragStart, onContextMenu, onCellContextMenu }: CalendarInteractionProps & { calendarDate: Date }) {
+function DayView({ calendarDate, holidays, members, schedules, categories, editable, selectedScheduleIds, cutScheduleIds, selectedCell, onSelectCell, onSelectSchedule, onEditSchedule, onCreateSchedule, onMoveSchedule, onPointerDragStart, onContextMenu, onCellContextMenu }: CalendarInteractionProps & { calendarDate: Date }) {
   const key = dateKey(calendarDate);
-  const holiday = japaneseHolidays.find((item) => item.date === key);
+  const holiday = holidays.find((item) => item.date === key);
   return (
     <div className="day-view">
       <div className={`day-view-heading ${holiday ? "holiday" : ""}`}><span>{formatLongDate(calendarDate)}</span>{holiday && <em>{holiday.name}</em>}<small>ダブルクリック／右クリックで予定登録</small></div>
@@ -1064,7 +1104,7 @@ function DayView({ calendarDate, members, schedules, categories, editable, selec
   );
 }
 
-function MonthView({ calendarDate, members, schedules, categories, editable, selectedScheduleIds, cutScheduleIds, selectedCell, onSelectCell, onSelectSchedule, onEditSchedule, onCreateSchedule, onMoveSchedule, onPointerDragStart, onContextMenu, onCellContextMenu }: CalendarInteractionProps & { calendarDate: Date }) {
+function MonthView({ calendarDate, holidays, members, schedules, categories, editable, selectedScheduleIds, cutScheduleIds, selectedCell, onSelectCell, onSelectSchedule, onEditSchedule, onCreateSchedule, onMoveSchedule, onPointerDragStart, onContextMenu, onCellContextMenu }: CalendarInteractionProps & { calendarDate: Date }) {
   const dates = monthGridDates(calendarDate);
   const today = dateAtNoon(new Date());
   const visibleMemberIds = new Set(members.map((member) => member.id));
@@ -1078,7 +1118,7 @@ function MonthView({ calendarDate, members, schedules, categories, editable, sel
           const inMonth = date.getMonth() === calendarDate.getMonth();
           const target = { memberId: fallbackMemberId, date: key };
           const items = schedules.filter((item) => scheduleOccursOn(item, key) && visibleMemberIds.has(item.memberId)).sort((a, b) => a.start.localeCompare(b.start));
-          const holiday = japaneseHolidays.find((item) => item.date === key);
+          const holiday = holidays.find((item) => item.date === key);
           return (
             <DropCell key={key} target={target} editable={editable} selected={selectedCell?.date === key} className={`month-day ${!inMonth ? "outside" : ""} ${sameDate(date, today) ? "today" : ""} ${date.getDay() === 0 || date.getDay() === 6 ? "weekend" : ""} ${holiday ? "holiday" : ""}`} onSelectCell={onSelectCell} onCreateSchedule={onCreateSchedule} onMoveSchedule={onMoveSchedule} onCellContextMenu={onCellContextMenu}>
               <b>{date.getDate()}</b>
@@ -1093,7 +1133,7 @@ function MonthView({ calendarDate, members, schedules, categories, editable, sel
   );
 }
 
-function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs, onUndo, onAddMember, onEditMember, onDeleteMember, onMoveMember, onAddCategory, onEditCategory, onDeleteCategory, onMoveCategory, onChangeAdminPassword }: {
+function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs, onUndo, onAddMember, onEditMember, onDeleteMember, onMoveMember, onAddCategory, onEditCategory, onDeleteCategory, onMoveCategory, onChangeAdminPassword, onImportHolidays }: {
   tab: ManagementTab;
   setTab: (tab: ManagementTab) => void;
   members: Member[];
@@ -1110,11 +1150,12 @@ function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs
   onDeleteCategory: (category: ScheduleCategory) => void;
   onMoveCategory: (category: ScheduleCategory, direction: -1 | 1) => void;
   onChangeAdminPassword: () => void;
+  onImportHolidays: () => void;
 }) {
   const addAction = tab === "members" ? onAddMember : tab === "categories" ? onAddCategory : null;
   return (
     <div className="standard-page management-page">
-      <div className="page-heading"><div><span className="eyebrow">ADMIN MODE</span><h1>ユーザー・試験室・予定種別管理</h1><p>管理者モードで、利用者と試験室、予定種別を管理します</p></div><div className="page-heading-actions"><button className="secondary-button" onClick={onChangeAdminPassword}>管理者パスワード変更</button>{addAction && <button className="primary-button" onClick={addAction}>＋ {tab === "members" ? "ユーザー・試験室を追加" : "予定種別を追加"}</button>}</div></div>
+      <div className="page-heading"><div><span className="eyebrow">ADMIN MODE</span><h1>ユーザー・試験室・予定種別管理</h1><p>管理者モードで、利用者と試験室、予定種別を管理します</p></div><div className="page-heading-actions"><button className="secondary-button" onClick={onImportHolidays}>祝日CSVを取込</button><button className="secondary-button" onClick={onChangeAdminPassword}>管理者パスワード変更</button>{addAction && <button className="primary-button" onClick={addAction}>＋ {tab === "members" ? "ユーザー・試験室を追加" : "予定種別を追加"}</button>}</div></div>
       <div className="management-tabs"><button className={tab === "members" ? "active" : ""} onClick={() => setTab("members")}>ユーザー <span>{members.length}</span></button><button className={tab === "categories" ? "active" : ""} onClick={() => setTab("categories")}>予定種別 <span>{categories.length}</span></button><button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>操作履歴 <span>{auditLogs.length}</span></button></div>
       {tab === "members" ? (
         <div className="members-table-wrap"><table className="members-table"><thead><tr><th>表示順</th><th>ユーザー／試験室</th><th>種別</th><th>内線</th><th>操作</th></tr></thead><tbody>{members.map((member, index) => <tr key={member.id}><td><div className="order-control"><b>{index + 1}</b><button type="button" aria-label={`${member.name}を上へ`} disabled={index === 0} onClick={() => onMoveMember(member, -1)}>↑</button><button type="button" aria-label={`${member.name}を下へ`} disabled={index === members.length - 1} onClick={() => onMoveMember(member, 1)}>↓</button></div></td><td><Avatar member={member} small /><b>{member.name}</b></td><td><span className={`role-badge ${member.group === "試験室" ? "room" : "user"}`}>{member.group === "試験室" ? "試験室" : "一般ユーザー"}</span></td><td><span>{member.extension || "—"}</span></td><td className="table-actions"><button onClick={() => onEditMember(member)}>編集</button><button className="danger" onClick={() => onDeleteMember(member)}>削除</button></td></tr>)}</tbody></table></div>
@@ -1129,6 +1170,48 @@ function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs
 
 function ModalShell({ title, eyebrow, onClose, children }: { title: string; eyebrow: string; onClose: () => void; children: React.ReactNode }) {
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal" role="dialog" aria-modal="true" aria-label={title}><header><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div><button onClick={onClose} aria-label="閉じる">×</button></header>{children}</section></div>;
+}
+
+function HolidayImportModal({ data, onClose, onPreview, onImport }: {
+  data: SchedulerHolidays;
+  onClose: () => void;
+  onPreview: (file: File) => Promise<HolidayImportPreview>;
+  onImport: (file: File, preview: HolidayImportPreview) => Promise<void>;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<HolidayImportPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const years = Object.keys(data.years).sort();
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file || busy) return;
+    if (file.size > 1048576) { setError("CSVは1MiB以下にしてください"); return; }
+    setBusy(true); setError("");
+    try {
+      if (preview) await onImport(file, preview);
+      else setPreview(await onPreview(file));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "祝日の取込に失敗しました");
+      setPreview(null);
+    } finally { setBusy(false); }
+  }
+  return <ModalShell title="祝日CSVを取り込む" eyebrow="SCHEDULER HOLIDAYS" onClose={() => { if (!busy) onClose(); }}>
+    <form className="modal-form" onSubmit={submit}>
+      <p className="modal-guidance full">内閣府公式CSVを選び、内容確認後に未登録の日付だけを追加します。既存の祝日は削除・上書きしません。公開用祝日JSONも出力し、配信担当がTamanegiへ送信します。配信失敗時も内部の追加内容は保持します。</p>
+      <div className="import-preview full"><p>登録済み：{data.count}件 ／ {years[0]}〜{years.at(-1)}年</p><p>データ更新日時：{new Date(data.updatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}（日本時間）</p><details><summary>登録されている年と件数</summary><div className="import-preview-scroll"><ul>{years.map(year => <li key={year}>{year}年：{data.years[year]}件</li>)}</ul></div></details></div>
+      <p className="modal-guidance full"><a href="https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html" target="_blank" rel="noreferrer">内閣府「国民の祝日」</a>からCSVを保存して選択してください。CP932／UTF-8に対応。ファイルに含まれない将来年は自動計算しません。</p>
+      <label className="field full"><span>祝日CSV（最大1MiB・10000件）</span><input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => { setFile(event.target.files?.[0] ?? null); setPreview(null); setError(""); }} required /></label>
+      {preview && <div className="import-preview full" aria-live="polite">
+        <p>全{preview.count}件：追加 {preview.added}件 ／ 登録済み {preview.skipped}件 ／ 名称の相違 {preview.conflictCount}件</p>
+        <p>「追加する」を押すまで祝日は追加されません。以下は追加候補の先頭{preview.items.length}件です。</p>
+        <div className="import-preview-scroll"><table><thead><tr><th>日付</th><th>祝日名</th></tr></thead><tbody>{preview.items.map(item => <tr key={item.date}><td>{item.date}</td><td>{item.name}</td></tr>)}</tbody></table></div>
+        {preview.conflictCount > 0 && <><p role="status">同じ日付で名称が異なる{preview.conflictCount}件は追加せず、現在の名称を維持します（先頭{preview.conflicts.length}件を表示）。訂正が必要な場合は管理者へご相談ください。</p><div className="import-preview-scroll"><table><thead><tr><th>日付</th><th>現在の名称（維持）</th><th>CSVの名称</th></tr></thead><tbody>{preview.conflicts.map(item => <tr key={item.date}><td>{item.date}</td><td>{item.existingName}</td><td>{item.name}</td></tr>)}</tbody></table></div></>}
+      </div>}
+      {error && <p className="form-notice error full" role="alert">{error}</p>}
+      <footer><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>閉じる</button><button type="submit" className="primary-button" disabled={!file || busy || preview?.added === 0}>{busy ? "処理中…" : preview ? `${preview.added}件を追加する` : "内容を確認する"}</button></footer>
+    </form>
+  </ModalShell>;
 }
 
 function ScheduleImportModal({ members, categories, onClose, onPreview, onImport }: {

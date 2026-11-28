@@ -8,7 +8,10 @@ const schedulerLink = document.querySelector("#scheduler-link");
 const calendarLink = document.querySelector("#calendar-link");
 const schedulerDescription = schedulerLink.querySelector("small");
 
-calendarLink.href = config.calendarUrl || "../origin/Calendar/";
+calendarLink.href = config.calendarUrl || "#";
+calendarLink.addEventListener("click", (event) => {
+  if (!config.calendarUrl) { event.preventDefault(); error.textContent = "公開カレンダーのURLをconfig.jsへ設定してください。"; }
+});
 
 function disableSchedulerLink() {
   schedulerLink.href = "#";

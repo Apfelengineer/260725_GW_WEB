@@ -1,4 +1,4 @@
-# 初期運用：Origin上のScheduler・転送担当・静的Calendar。
+# 旧同一サーバー方式の検証・互換用。本番はorigin-splitとtamanegiを別ホストで使用。
 services:
   kptc-scheduler:
     container_name: kptc-scheduler
@@ -27,6 +27,8 @@ services:
         condition: service_healthy
     env_file:
       - /etc/kptc/publisher.env
+    environment:
+      KPTC_AVAILABILITY_DELIVERY_MODE: local
     network_mode: none
     read_only: true
     tmpfs:
@@ -41,7 +43,7 @@ services:
     container_name: kptc-calendar
     build:
       context: .
-      dockerfile: docker/origin/Calendar/Dockerfile
+      dockerfile: docker/tamanegi/Calendar/Dockerfile
     image: kptc-calendar:latest
     restart: unless-stopped
     ports:

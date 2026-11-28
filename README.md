@@ -2,7 +2,7 @@
 
 Group Watcher 3.65 の主要機能を、PC・タブレット・スマートフォンから利用できるよう「KPTC Scheduler」として再設計したWEBブラウザ版です。
 
-PHP APIと内部用SQLiteへデータを保存するため、別端末・別ブラウザ間でも編集内容が共有されます。試験室の空き状況は個人情報を含まない3か月分の公開用JSONへ変換し、専用配信担当がlocal書込みまたはSFTP転送で静的Calendarへ配信します。スケジューラーはrenkon（社内ポータル）が発行するCBC暗号化トークンを検証して一般モードで開き、パスワード確認後だけ管理者モードへ切り替わります。セッションとCSRF対策はサーバー側で管理します。
+正式構成は、内部SchedulerをOrigin、静的公開CalendarをTamanegiの別サーバーへ配置します。OriginのPHP APIと非公開SQLiteで予定を共有し、専用配信担当が空き状況JSONと祝日JSONをSFTPでTamanegiへ送ります。Calendarは両JSONを読み、PHP・DB・秘密鍵を使用しません。スケジューラーは社内入口のCBC tokenで一般モードへ入り、パスワード確認後だけ管理者モードへ切り替わります。
 
 ## GitHubのフォルダ構成
 
@@ -10,14 +10,14 @@ PHP APIと内部用SQLiteへデータを保存するため、別端末・別ブ�
 - `01_source/origin/Calendar/`: CalendarのHTML・React起動点
 - `01_source/origin/shared/`: 両画面のReact・PHP原本
 - `02_release/origin/Scheduler/`: OriginサーバーのScheduler配下へ配置する完成物
-- `02_release/origin/Calendar/`: OriginサーバーのCalendar配下へ配置する完成物
+- `02_release/tamanegi/Calendar/`: TamanegiサーバーのCalendar配下へ配置する完成物
 - `02_release/renkon/`: 社内システムからの接続を試す模擬サイト（開発・確認専用）
 - `docs/`: 専門外の方向けDocker構築手順書（HTML）
-- `docker/origin/Scheduler/`・`docker/origin/Calendar/`: Scheduler・静的CalendarのDockerfileと設定例。配信担当は`docker/publisher/`
+- `docker/origin/Scheduler/`・`docker/tamanegi/Calendar/`: Scheduler・静的CalendarのDockerfileと設定例。配信担当は`docker/publisher/`
 
 ビルド前とビルド後を明確に分離しています。`02_release`にはデータベース、実環境設定、秘密鍵、公開JSON、ログを含めません。
 
-DockerでOrigin単一サーバーへ構築する場合は、[Docker構築手順](docker/README.md)を参照してください。各イメージは`02_release/origin/Scheduler`または`02_release/origin/Calendar`の完成物を使用し、データと秘密設定はDockerボリューム・起動時環境変数へ分離します。
+別サーバーでの構築は[Docker簡易参考](docker/README.md)と[HTML構築手順書](docs/KPTC_Scheduler_Docker構築手順書.html)を参照してください。Originは`compose.origin-split.yaml`、Tamanegiは`compose.tamanegi.yaml`を使用します。旧同一サーバーの`compose.origin-single.yaml`は既存デモ・互換試験専用です。開発原本のorigin配下という分類は設置先を意味せず、公開完成物・Docker定義はTamanegi用へ分離しています。
 
 ## システム資料
 
@@ -70,15 +70,16 @@ pnpm run check
 pnpm test
 ```
 
-`pnpm run build` は次の3つを生成します。
+`pnpm run build` は次の配布物とSHA256SUMSを生成します。
 
 - `02_release/origin/Scheduler`: スケジューラー画面、内部API、認証、送信・再送・監視コマンド
-- `02_release/origin/Calendar`: 静的HTML・CSS・JavaScript・画像（PHPなし）
+- `02_release/tamanegi/Calendar`: 静的HTML・CSS・JavaScript・画像（PHPなし）
 - `02_release/renkon`: 3桁のユーザーID入力欄、暗号化トークン発行入口、カレンダーリンクを備える社内ポータル模擬画面
+- `02_release/converter`: 作業PC上の独立オフライン変換ツール
 
 `renkon`は連携確認用であり、本番のOrigin構築には不要です。実運用では既存の社内システムが同じ役割を担うため、`02_release/renkon`を配置しません。
 
-外部用には `api.php`、`auth.php`、管理コマンド、SQLite接続処理を含めません。内部画面の「試験室予約」リンク先は、内部サーバー設定の `KPTC_PUBLIC_AVAILABILITY_PAGE_URL=https://origin.example.jp/Calendar/` で指定します。本番URLが変わっても再ビルドは不要です。値がない開発環境では、ビルド時の `VITE_KPTC_PUBLIC_AVAILABILITY_URL`、続いて相対URL `../Calendar` を使用します。開発中の2画面は `pnpm run dev` で確認できます。
+外部用には `api.php`、`auth.php`、管理コマンド、SQLite接続処理を含めません。「試験室予約」は`KPTC_PUBLIC_AVAILABILITY_PAGE_URL=https://tamanegi.example.jp/Calendar/`で指定します。開発用の`VITE_KPTC_PUBLIC_AVAILABILITY_URL`も使えますが、同一ホストの相対URLへの自動補完は廃止し、未設定なら案内を表示します。URL変更だけなら再ビルド不要です。
 
 ## 一般モードと管理者モード
 
@@ -111,6 +112,18 @@ php manage-auth-user-cli.php list
 既存アプリの`.sch`・`.dtl`を変換する場合は、`02_release/converter/KPTC_既存データJSON変換ツール.html`をPCのブラウザで開きます。ユーザー別・月別のファイルを一括読込し、ツール上で登録先ユーザーを指定して予定JSONを保存できます。予定種別は指定6種を保持し、それ以外を「その他」へ自動変換します。HTML1個のオフライン独立ツールで、スケジューラへの送信や自動登録は行いません。[使い方](docs/KPTC_既存データJSON変換ツール_使い方.md)を参照してください。
 
 管理者モードの「JSONから予定を取込」で、内容確認後に予定だけを現在のDBへ一括追加できます。既存予定やユーザー・認証設定は上書きしません。最大1MiB・5000件で、過去・未来の予定を扱います。不正な予定があれば全件中止し、同じID・同じ内容の再取込は重複登録しません。ファイル形式と操作方法は[JSON予定取込](docs/KPTC_Scheduler_JSON予定取込.md)を参照してください。
+
+## スケジューラの祝日CSV取込
+
+管理者モードの「ユーザー・設定」→「祝日CSVを取込」で、内閣府公式の `syukujitsu.csv` を選択し、内容確認後に未登録の日付だけを追加できます。CP932とUTF-8（BOM付きも可）、最大1MiB・10000件に対応します。同じ日付・同じ名称は除外し、名称が異なる場合は警告して既存の名称を維持します。不正な行が1件でもあれば全件を中止します。確認から15分を過ぎた場合、CSVを変更した場合、他の管理者が追加した場合は再確認が必要です。
+
+初期データは内閣府公式CSV（2026年11月28日取得）に基づく1955〜2027年の1067件です。出典URLと元CSVのSHA-256は `holidays-initial.json` に保持します。実行時はDBと同じ非公開永続領域の `holidays.json` へ初回だけ配置し、更新・再ビルドで既存JSONを上書きしません。Docker標準は `/var/lib/kptc-scheduler/holidays.json` です。独自配置では任意の環境変数 `KPTC_SCHEDULER_HOLIDAYS_JSON` に非公開領域の絶対パスを指定できます。公開URLへ直接配置しません。
+
+日・週・月表示はサーバーから取得した祝日一覧を使います。追加直後は操作中の画面へ反映され、他の端末は再読み込みで取得します。追加時と5分ごとに公開用`public-holidays.json`も出力し、配信担当がTamanegiへ送信します。公開側も同じ祝日を使い、画面の固定祝日一覧は廃止しました。ファイルにない将来年の自動計算、訂正・削除UIは含みません。
+
+祝日JSONは予定DBと別のファイルで、日次の予定バックアップJSONには含めません。環境保全時は `holidays.json` も別途バックアップしてください。壊れた運用JSONを自動で初期データに戻さずエラーとし、管理者が正常な退避ファイルから復旧します。
+
+出典：[内閣府「国民の祝日」](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)／[公式CSV](https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv)。検証：`cd 01_source && pnpm run test:holidays`、`pnpm run test:http`。
 
 ## 毎日22時の最新JSONバックアップ
 
@@ -146,16 +159,16 @@ Ubuntu 24.04では`01_source/deploy/kptc-scheduler-backup.service`と`.timer`を
 
 `01_source/origin/shared/public/api.php` が内部の共有データ、一般／管理者モード、操作履歴、変更取り消しを提供します。予定を保存・削除・取り消した後、試験室3室の当月を含む3か月分を公開可能な空き状態へ変換し、`01_source/origin/shared/public/availability-publisher.php` が公開JSON専用出力領域へ保存します。連携に失敗しても予定の保存は取り消さず、内部DBへ再送待ち、連続失敗回数、最終試行・成功日時、エラー概要を記録します。
 
-公開画面は`./data/public-availability.json`を直接読み、内部API・SQLiteに接続しません。公開側のPHP受信API・共有HMAC秘密値は廃止しています。
+公開画面は`./data/public-availability.json`と`./data/public-holidays.json`を取得して描画します。内部API・SQLiteに接続せず、PHP受信API・共有HMAC秘密値は不要です。祝日JSONは日付・名称・収録年・revision・生成日時だけを含み、内部JSONの出典メタ情報や保存先は公開しません。
 
 - `kptc-scheduler-data`：内部SQLiteと非公開バックアップ。
 - `kptc-outbox`：公開JSONの生成先。配信担当は読取り専用。
 - `kptc-publish-status`：配信担当が書く監視結果。内部画面は読取り専用。
 - `kptc-calendar-static-data`：localの公開JSON。Calendarは読取り専用。
 
-`01_source/publisher/delivery.py`はSQLiteをマウントしない専用コンテナで動きます。`KPTC_AVAILABILITY_DELIVERY_MODE=local`なら同一サーバーの専用Volumeへ書込み、`sftp`なら限定した転送アカウントでTamanegiへ送ります。SFTP鍵は配信担当だけへread-onlyで渡し、ホスト鍵検証・シェル転送禁止・接続先制限を適用します。JSONは最大128KiB・許可項目・日付・状態・当月3か月・世代を確認します。
+`01_source/publisher/delivery.py`はSQLiteをマウントしない専用コンテナです。標準の`sftp`で専用アカウントからTamanegiへ送信し、鍵は配信担当だけへread-onlyで渡します。ホスト鍵確認・シェルと中継の禁止・接続元制限が必要です。空き状況は128KiB、祝日は1MiBを上限に、両方の許可項目・形式・生成鮮度と祝日の内容確認値を検証後、一時転送・renameします。2ファイル全体の切替は不可分ではありません。両方成功時だけ配信成功を記録します。localは既存デモ互換専用です。
 
-予定保存時と5分ごとのCLIでJSONを生成し、配信担当が30秒ごとに配信・再試行します。生成の`queued:true`と配信の`ok:true`を区別してください。`monitor-availability-cli.php`はDB版番号と配信結果・鮮度を照合します。Calendarの`/healthz`はWebプロセスだけの確認です。公開画面は60秒ごとに再取得し、30分以上古い情報に注意を表示します。
+予定保存時・祝日CSV追加時と5分ごとのCLIで公開JSONを生成し、配信担当が30秒ごとに再試行します。`queued:true`は生成、`ok:true`は両ファイルの配信成功です。内部監視はDB版番号・祝日revision・鮮度を照合。CalendarのhealthzはWebプロセスだけです。画面は60秒ごとに両JSONを取得・検証後に更新し、片方の取得失敗時は正常な旧表示と注意を残します。初回失敗や表示年の祝日未収録を空きとして扱いません。
 
 構築・旧版移行・Tamanegiへの分離は[HTML手順書](docs/KPTC_Scheduler_Docker構築手順書.html)を参照してください。Schedulerは`docker/origin/Scheduler/scheduler.env.example`、配信担当は`docker/publisher/publisher.env.example`からenvを作成します。既存envを例で上書きしません。
 
