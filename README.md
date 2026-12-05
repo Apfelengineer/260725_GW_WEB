@@ -26,6 +26,7 @@ Group Watcher 3.65 の主要機能を、PC・タブレット・スマートフ�
 - [内部設計書：構成・データ・処理（HTML）](docs/KPTC_Scheduler_内部設計書.html)
 - [プログラム設計書：ファイル・関数・API・試験（HTML）](docs/KPTC_Scheduler_プログラム設計書.html)
 - [専門外の方向けDocker構築手順書（HTML）](docs/KPTC_Scheduler_Docker構築手順書.html)
+- [Tamanegi専用構築手順書：公開カレンダー担当者向け（HTML）](docs/KPTC_Scheduler_Tamanegi構築手順書.html)
 
 ## 実装済み
 
