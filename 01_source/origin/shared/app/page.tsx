@@ -1327,10 +1327,10 @@ function MoveConfirmationModal({ move, onCancel, onConfirm }: { move: PendingMov
 
 function ScheduleModal({ editor, members, categories, onClose, onSubmit, onDelete }: { editor: EditorState; members: Member[]; categories: ScheduleCategory[]; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onDelete?: () => void }) {
   const item = editor.mode === "edit" ? editor.item : null;
-  const initialPreset: NonNullable<ScheduleItem["timePreset"]> = item?.timePreset ?? (item?.start === "00:00" && item?.end === "23:59" ? "all-day" : item?.start === "09:00" && item?.end === "12:00" ? "morning" : item?.start === "13:00" && item?.end === "17:00" ? "afternoon" : "custom");
+  const initialPreset: NonNullable<ScheduleItem["timePreset"]> = item ? (item.timePreset ?? (item.start === "00:00" && item.end === "23:59" ? "all-day" : item.start === "09:00" && item.end === "12:00" ? "morning" : item.start === "13:00" && item.end === "17:00" ? "afternoon" : "custom")) : "all-day";
   const [timePreset, setTimePreset] = useState(initialPreset);
-  const [startTime, setStartTime] = useState(item?.start ?? "13:00");
-  const [endTime, setEndTime] = useState(item?.end ?? "14:00");
+  const [startTime, setStartTime] = useState(item?.start ?? "00:00");
+  const [endTime, setEndTime] = useState(item?.end ?? "23:59");
 
   function changeTimePreset(value: NonNullable<ScheduleItem["timePreset"]>) {
     setTimePreset(value);

@@ -63,6 +63,10 @@ test("KPTC Scheduler の主要機能を提供する", async () => {
   assert.match(page, /name="endDate"/);
   assert.match(page, /name="timePreset"/);
   const scheduleForm = page.slice(page.indexOf("function ScheduleModal"), page.indexOf("function MemberModal"));
+  // 新規は終日。既存予定は登録済みの時間帯・時刻を引き継ぎます。
+  assert.match(scheduleForm, /const initialPreset:[^\n]+ = item \? \(item\.timePreset \?\? [^\n]+\) : "all-day";/);
+  assert.match(scheduleForm, /useState\(item\?\.start \?\? "00:00"\)/);
+  assert.match(scheduleForm, /useState\(item\?\.end \?\? "23:59"\)/);
   const userField = scheduleForm.indexOf('name="memberId"');
   const categoryField = scheduleForm.indexOf('name="category"');
   const startDateField = scheduleForm.indexOf('name="date"');
