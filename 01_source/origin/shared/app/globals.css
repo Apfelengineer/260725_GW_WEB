@@ -105,11 +105,6 @@ button, select { cursor: pointer; }
 .admin-mode-control { margin-top: auto; padding: 14px 7px 0; border-top: 1px solid rgba(255,255,255,.08); }
 .admin-mode-control button { width: 100%; min-height: 34px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; color: #cfe0eb; background: rgba(255,255,255,.06); font-size: 9px; font-weight: 700; }
 .admin-mode-control button:hover { background: rgba(255,255,255,.11); }
-.sidebar-user { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 10px; align-items: center; padding: 12px 8px 4px; }
-.sidebar-user > span { display: flex; min-width: 0; flex-direction: column; }
-.sidebar-user b { overflow: hidden; color: #eef5f8; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar-user small { margin-top: 2px; color: #748ba0; font-size: 9px; }
-.sidebar-user button { border: 0; color: #71889c; background: transparent; font-size: 12px; }
 
 .avatar { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; border-radius: 14px; color: #fff; background: var(--avatar-color); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); font-size: 14px; font-weight: 760; }
 .avatar-small { width: 31px; height: 31px; flex-basis: 31px; border-radius: 10px; font-size: 11px; }
@@ -170,6 +165,14 @@ button, select { cursor: pointer; }
 .compact-add { display: none; color: #fff; background: var(--teal); }
 .schedule-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 17px; margin-bottom: 12px; }
 .date-navigation, .toolbar-right { display: flex; align-items: center; gap: 6px; }
+.schedule-toolbar, .toolbar-right { flex-wrap: wrap; }
+.toolbar-right { min-width: 0; justify-content: flex-end; }
+.member-select { min-width: 0; max-width: 100%; }
+.member-select > span { color: #526270; font-size: 10px; white-space: nowrap; }
+.download-files { display: grid; gap: 12px; }
+.download-file { min-width: 0; padding: 14px; border: 1px solid #dfe4e9; border-radius: 9px; }
+.download-file h3 { margin: 0; font-size: 14px; }
+.download-file p { font-size: 12px; overflow-wrap: anywhere; }
 .date-navigation button { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #dfe4e9; border-radius: 8px; color: #62717f; background: #fff; font-size: 17px; }
 .date-navigation .today-button { width: auto; padding: 0 11px; font-size: 10px; font-weight: 680; }
 .date-navigation strong { margin-left: 8px; font-size: 11.5px; letter-spacing: -.01em; }

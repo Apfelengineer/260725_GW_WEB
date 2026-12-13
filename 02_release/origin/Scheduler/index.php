@@ -27,8 +27,8 @@ if (!kptc_portal_authorize_token($token)) kptc_portal_forbidden();
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./og.png" />
     <title>KPTC Scheduler｜チームと試験室の予定をひと目で</title>
-    <script type="module" crossorigin src="./assets/main-uhJG5eb9.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/main-DdoM_v1m.css">
+    <script type="module" crossorigin src="./assets/main-Dkl9vqax.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/main-CCDZv2Qz.css">
   </head>
   <body>
     <!-- Reactがこの要素内へ画面全体を描画します。 -->

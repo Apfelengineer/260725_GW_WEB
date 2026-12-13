@@ -22,6 +22,7 @@
     "test:import": "php tests/schedule-import.test.php",
     "test:ids": "php tests/member-id-scheme.test.php",
     "test:holidays": "php tests/scheduler-holidays.test.php",
+    "test:admin": "php tests/admin-download-audit.test.php",
     "check": "tsc --noEmit"
   },
   "dependencies": {

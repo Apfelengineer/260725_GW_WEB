@@ -3,9 +3,72 @@
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import test from "node:test";
+import { calendarMemberFilter, defaultScheduleMemberId } from "../origin/shared/app/lib/scheduler-filter.ts";
 
 const root = new URL("../", import.meta.url);
 const repositoryRoot = new URL("../../", import.meta.url);
+
+test("個人表示はグループ・検索と組み合わせ、予定と認証の内部状態を変更しない", async () => {
+  const members = [
+    { id: "e001", name: "職員A", group: "電気通信係" },
+    { id: "e002", name: "職員B", group: "電気通信係" },
+    { id: "t001", name: "試験室A", group: "試験室" },
+  ];
+  const original = structuredClone(members);
+  assert.deepEqual(calendarMemberFilter(members, "すべてのグループ", "", "").visible, members);
+  assert.deepEqual(calendarMemberFilter(members, "電気通信係", "", "").visible.map(m => m.id), ["e001", "e002"]);
+  const personal = calendarMemberFilter(members, "電気通信係", "e002", "");
+  assert.deepEqual(personal.visible.map(m => m.id), ["e002"]);
+  assert.deepEqual(personal.options.map(m => m.id), ["e001", "e002"]);
+  const unmatched = calendarMemberFilter(members, "電気通信係", "e002", "存在しない名前");
+  assert.equal(unmatched.visible.length, 0);
+  assert.equal(unmatched.activeMemberId, "e002", "検索で選択ユーザーを勝手に変更しない");
+  assert.deepEqual(unmatched.options, personal.options, "検索中も選択候補を維持");
+  assert.equal(calendarMemberFilter(members, "試験室", "e002", "").activeMemberId, "");
+  assert.deepEqual(calendarMemberFilter(members, "試験室", "e002", "").visible.map(m => m.id), ["t001"]);
+  assert.equal(calendarMemberFilter(members.slice(0, 1), "電気通信係", "e002", "").activeMemberId, "", "削除時は全員へ戻す");
+  assert.deepEqual(calendarMemberFilter([], "試験室", "t001", ""), { options: [], activeMemberId: "", visible: [] });
+  assert.equal(defaultScheduleMemberId(members, personal.activeMemberId, "e001"), "e002");
+  assert.equal(defaultScheduleMemberId(members, "t001", "e001"), "t001", "試験室も個別表示できる");
+  assert.equal(defaultScheduleMemberId(members, "", "e002"), "e002", "全員では従来の主体を維持");
+  assert.equal(defaultScheduleMemberId(members, "deleted", "missing"), "e001");
+  assert.equal(defaultScheduleMemberId([], "", null), "");
+  assert.deepEqual(members, original);
+
+  const page = await readFile(new URL("origin/shared/app/page.tsx", root), "utf8");
+  assert.match(page, /aria-label="表示ユーザー"/);
+  assert.match(page, /<option value="">全員<\/option>/);
+  assert.match(page, /setGroup=\{changeGroup\}/);
+  assert.match(page, /changeGroup\(item\)/);
+  assert.match(page, /setGroup\(nextGroup\);\s*changeDisplayedMember\(""\)/);
+  assert.match(page, /setSelectedMemberId\(memberId\);\s*clearCalendarSelection\(\)/);
+  assert.match(page, /memberId: target\?\.memberId \?\? defaultTargetMemberId/);
+  assert.doesNotMatch(page, /sidebar-user|currentMember\.name|allMembers\[0\]/);
+  assert.match(page, /setCurrentUserId\(payload.currentUserId\)/, "認証データを残す");
+  assert.match(page, /member.id === currentUserId/, "操作主体の削除保護を維持");
+  assert.match(page, /<WeekGrid[^>]+members=\{members\}/);
+  assert.match(page, /<DayView[^>]+members=\{members\}/);
+  assert.match(page, /<MonthView[^>]+members=\{members\}/);
+});
+
+test("管理者JSON取得と3桁ID履歴を提供し、公開Calendarへ内部処理を混ぜない", async () => {
+  const [page, api, client, distribution, apache] = await Promise.all([
+    readFile(new URL("origin/shared/app/page.tsx",root),"utf8"),
+    readFile(new URL("origin/shared/public/api.php",root),"utf8"),
+    readFile(new URL("origin/shared/app/lib/group-watcher-api.ts",root),"utf8"),
+    readFile(new URL("scripts/copy-distribution-files.mjs",root),"utf8"),
+    readFile(new URL("docker/origin/Scheduler/apache-security.conf",repositoryRoot),"utf8"),
+  ]);
+  assert.match(page,/JSONをダウンロード/); assert.match(page,/JsonDownloadsModal/);
+  assert.match(page,/バックアップ16MiB/); assert.match(page,/entry.actorLabel/); assert.doesNotMatch(page,/entry.actorName/);
+  const route = api.slice(api.indexOf("if ($action === 'download-info'"),api.indexOf("if ($action === 'admin-mode-enter'"));
+  assert.match(route,/require_post\(\)/); assert.match(route,/require_admin\(\)/);
+  assert.match(route,/Content-Disposition: attachment/); assert.match(route,/Cache-Control: no-store, private/);
+  assert.match(client,/credentials: "same-origin"/);assert.match(client,/X-CSRF-Token/);assert.match(client,/URL|filename/);
+  assert.match(distribution,/public\/audit-log.php/);assert.match(distribution,/public\/admin-download.php/);
+  assert.doesNotMatch(distribution.slice(distribution.indexOf('calendar:'),distribution.indexOf('renkon:')),/admin-download|audit-log|scheduler-backup/);
+  assert.match(apache,/audit-log\|admin-download/);
+});
 
 test("KPTC Scheduler の主要機能を提供する", async () => {
   // 主要画面・通信層・サーバーAPIをまとめて読み、必須機能の手掛かりを検査します。

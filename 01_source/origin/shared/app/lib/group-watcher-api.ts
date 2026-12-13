@@ -69,6 +69,8 @@ export type AuditEntry = {
   id: number;
   actorId: string;
   actorName: string;
+  actorLabel: string;
+  portalUserId: string | null;
   action: string;
   summary: string;
   createdAt: string;
@@ -80,6 +82,23 @@ export type AvailabilityPublishStatus = {
   lastAttemptAt: string | null;
   lastSuccessAt: string | null;
   consecutiveFailures: number;
+};
+
+export type JsonDownloadKind = "backup" | "availability" | "holidays";
+export type JsonDownloadInfo = {
+  kind: JsonDownloadKind;
+  filename: string;
+  title: string;
+  ready: boolean;
+  bytes?: number;
+  updatedAt?: string;
+  fromDate?: string;
+  rangeStart?: string;
+  rangeEnd?: string;
+  sourceVersion?: number;
+  count?: number;
+  revision?: string;
+  error?: string;
 };
 
 export type AuthRole = "admin" | "user" | "room";
@@ -158,6 +177,26 @@ export const groupWatcherApi = {
   },
   bootstrap() {
     return this.request<BootstrapResponse>("bootstrap");
+  },
+  downloadInfo(csrfToken: string) {
+    return this.request<AuthenticatedBootstrapResponse & { files: JsonDownloadInfo[] }>("download-info", {
+      method: "POST", headers: { "X-CSRF-Token": csrfToken }, body: "{}",
+    });
+  },
+  async downloadJson(kind: JsonDownloadKind, csrfToken: string) {
+    const filenames = { backup: "scheduler-latest.json", availability: "public-availability.json", holidays: "public-holidays.json" };
+    const filename = filenames[kind];
+    const response = await fetch("./api.php?action=download-json", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }, body: JSON.stringify({ kind }),
+    });
+    if (!response.ok) {
+      let payload: Record<string, unknown> = {};
+      try { payload = await response.json() as Record<string, unknown>; } catch { /* HTMLの拒否応答もHTTP状態を保持 */ }
+      throw Object.assign(new Error(typeof payload.error === "string" ? payload.error : `ダウンロードに失敗しました（HTTP ${response.status}）`), { status: response.status, payload });
+    }
+    if (!response.headers.get("Content-Disposition")?.includes(`filename="${filename}"`)) throw new Error("ダウンロード応答を確認できません");
+    return { filename, blob: await response.blob() };
   },
   importHolidays(file: File, operation: "preview" | "apply", revision: string, csrfToken: string) {
     const body = new FormData();

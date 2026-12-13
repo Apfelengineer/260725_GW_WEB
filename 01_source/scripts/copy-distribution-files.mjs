@@ -10,6 +10,8 @@ const distributions = {
     directory: "origin/Scheduler",
     files: [
       "origin/shared/public/api.php",
+      "origin/shared/public/audit-log.php",
+      "origin/shared/public/admin-download.php",
       "origin/shared/public/runtime-config.php",
       "origin/shared/public/auth.php",
       "origin/shared/public/portal-access.php",

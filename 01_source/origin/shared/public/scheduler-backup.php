@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 /* 非公開の最新1世代JSONバックアップと、新しいDBへの復元に共通する処理です。 */
-if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+// API内部からの検証利用を許可し、補助ライブラリへの直接Web要求は拒否します。
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME']) && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) { http_response_code(404); exit; }
 require_once __DIR__ . '/auth.php';
 
 function kptc_backup_json(array $value): string {

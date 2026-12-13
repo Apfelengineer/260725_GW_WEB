@@ -5,11 +5,14 @@
 
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SchedulerSync, type Mutation, type SyncStatus } from "./lib/scheduler-sync";
+import { calendarMemberFilter, defaultScheduleMemberId } from "./lib/scheduler-filter";
 import {
   groupWatcherApi,
   groups,
   type Holiday,
   type HolidayImportPreview,
+  type JsonDownloadKind,
+  type JsonDownloadInfo,
   type SchedulerHolidays,
   type AuditEntry,
   type AuthAccount,
@@ -171,6 +174,7 @@ export default function Home() {
   const [view, setView] = useState<CalendarView>("week");
   const [calendarDate, setCalendarDate] = useState(() => dateAtNoon(new Date()));
   const [group, setGroup] = useState<string>("すべてのグループ");
+  const [selectedMemberId, setSelectedMemberId] = useState("");
   const [search, setSearch] = useState("");
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -201,6 +205,7 @@ export default function Home() {
   const [commandPending, setCommandPending] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [holidayImportOpen, setHolidayImportOpen] = useState(false);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
   const [holidayData, setHolidayData] = useState<SchedulerHolidays | null>(null);
   const mutationRef = useRef<Mutation>({ action: "更新", summary: "共有データを更新" });
   const syncRef = useRef<SchedulerSync | null>(null);
@@ -288,18 +293,36 @@ export default function Home() {
     };
   }, []);
 
-  const filteredMembers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return members.filter((member) => {
-      const inGroup = group === "すべてのグループ" || member.group === group;
-      const matches = !q || `${member.name} ${member.group}`.toLowerCase().includes(q);
-      return inGroup && matches;
-    });
-  }, [group, members, search]);
+  const memberFilter = useMemo(() => calendarMemberFilter(members, group, selectedMemberId, search), [group, members, selectedMemberId, search]);
+  const filteredMembers = memberFilter.visible;
+  const defaultTargetMemberId = defaultScheduleMemberId(members, memberFilter.activeMemberId, currentUserId);
 
-  const currentMember = members.find((member) => member.id === currentUserId);
-  const defaultTargetMember = currentMember ?? members[0];
-  const canEditSchedule = serverAvailable && syncStatus !== "offline" && !commandPending && !importOpen && !holidayImportOpen && (currentRole === "admin" || currentRole === "user");
+  function clearCalendarSelection() {
+    setSelectedScheduleIds([]);
+    setSelectedCell(null);
+    setContextMenu(null);
+    setCellContextMenu(null);
+    setPendingMove(null);
+  }
+
+  function changeDisplayedMember(memberId: string) {
+    setSelectedMemberId(memberId);
+    clearCalendarSelection();
+  }
+
+  function changeGroup(nextGroup: string) {
+    setGroup(nextGroup);
+    changeDisplayedMember("");
+  }
+
+  useEffect(() => {
+    // 削除・所属変更された選択ユーザーを引きずらず、全員表示へ戻します。
+    if (selectedMemberId && !memberFilter.activeMemberId) {
+      setSelectedMemberId("");
+      clearCalendarSelection();
+    }
+  }, [selectedMemberId, memberFilter.activeMemberId]);
+  const canEditSchedule = serverAvailable && syncStatus !== "offline" && !commandPending && !importOpen && !holidayImportOpen && !downloadsOpen && (currentRole === "admin" || currentRole === "user");
   const canManageUsers = canEditSchedule && currentRole === "admin";
   const selectedSchedules = selectedScheduleIds.map((id) => schedules.find((item) => item.id === id)).filter((item): item is ScheduleItem => Boolean(item));
   const selectedSchedule = selectedSchedules.length === 1 ? selectedSchedules[0] : null;
@@ -311,6 +334,34 @@ export default function Home() {
       await sync.command(payload => groupWatcherApi.enterAdminMode(password, payload.csrfToken));
       setAdminModal(null);
       setToast("管理者モードへ切り替えました");
+    } finally { setCommandPending(false); }
+  }
+
+  async function inspectDownloads(): Promise<JsonDownloadInfo[]> {
+    let files: JsonDownloadInfo[] = [];
+    setCommandPending(true);
+    try {
+      await sync.command(async payload => {
+        const response = await groupWatcherApi.downloadInfo(payload.csrfToken);
+        files = response.files;
+        return response;
+      });
+      return files;
+    } finally { setCommandPending(false); }
+  }
+
+  async function downloadJson(kind: JsonDownloadKind): Promise<void> {
+    setCommandPending(true);
+    try {
+      await sync.command(async payload => {
+        const file = await groupWatcherApi.downloadJson(kind, payload.csrfToken);
+        const url = URL.createObjectURL(file.blob);
+        const anchor = document.createElement("a");
+        anchor.href = url; anchor.download = file.filename;
+        document.body.append(anchor); anchor.click(); anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return payload;
+      });
     } finally { setCommandPending(false); }
   }
 
@@ -412,7 +463,7 @@ export default function Home() {
     }
     setScheduleEditor({
       mode: "create",
-      memberId: target?.memberId ?? defaultTargetMember.id,
+      memberId: target?.memberId ?? defaultTargetMemberId,
       date: target?.date ?? dateKey(calendarDate),
     });
   }
@@ -810,7 +861,7 @@ export default function Home() {
         <div className="sidebar-section">
           <p>表示グループ</p>
           {groups.slice(1).map((item) => (
-            <button key={item} className={group === item ? "group-active" : ""} onClick={() => { setGroup(item); setSection("schedule"); }}>
+            <button key={item} className={group === item ? "group-active" : ""} onClick={() => { changeGroup(item); setSection("schedule"); }}>
               <span className={`group-pip group-${item}`} />{item}<small>{members.filter((member) => member.group === item).length}</small>
             </button>
           ))}
@@ -819,7 +870,6 @@ export default function Home() {
         <div className="admin-mode-control">
           {currentRole === "admin" ? <button disabled={commandPending || syncStatus === "offline"} onClick={exitAdminMode}>一般モードへ戻る</button> : <button disabled={commandPending || syncStatus === "offline"} onClick={() => setAdminModal("enter")}>管理者モードへ</button>}
         </div>
-        {currentMember ? <div className="sidebar-user"><Avatar member={currentMember} small /><span><b>{currentMember.name}</b><small>{currentRole === "admin" ? "管理者モード" : "一般モード"}</small></span></div> : null}
       </aside>
 
       <main className="main-area">
@@ -846,9 +896,11 @@ export default function Home() {
             onNext={() => navigateCalendar(1)}
             onToday={() => setCalendarDate(dateAtNoon(new Date()))}
             group={group}
-            setGroup={setGroup}
+            setGroup={changeGroup}
+            selectedMemberId={memberFilter.activeMemberId}
+            onMemberChange={changeDisplayedMember}
+            memberOptions={memberFilter.options}
             members={filteredMembers}
-            allMembers={members}
             schedules={schedules}
             categories={categories}
             holidays={holidayData?.items ?? []}
@@ -885,6 +937,7 @@ export default function Home() {
             onUndo={undoAudit}
             onChangeAdminPassword={() => setAdminModal("password")}
             onImportHolidays={() => setHolidayImportOpen(true)}
+            onOpenDownloads={() => setDownloadsOpen(true)}
           />
         )}
       </main>
@@ -899,6 +952,7 @@ export default function Home() {
       {pendingMove && <MoveConfirmationModal move={pendingMove} onCancel={cancelScheduleMove} onConfirm={confirmScheduleMove} />}
       {importOpen && currentRole === "admin" && <ScheduleImportModal members={members} categories={categories} onClose={() => setImportOpen(false)} onPreview={previewScheduleImport} onImport={applyScheduleImport} />}
       {holidayImportOpen && currentRole === "admin" && holidayData && <HolidayImportModal data={holidayData} onClose={() => setHolidayImportOpen(false)} onPreview={previewHolidayImport} onImport={applyHolidayImport} />}
+      {downloadsOpen && currentRole === "admin" && <JsonDownloadsModal publishStatus={availabilityPublish} onClose={() => setDownloadsOpen(false)} onInspect={inspectDownloads} onDownload={downloadJson} />}
       {adminModal === "enter" && <AdminModeModal configured={adminModePasswordConfigured} onClose={() => setAdminModal(null)} onSubmit={enterAdminMode} />}
       {adminModal === "password" && currentRole === "admin" && <AdminPasswordModal onClose={() => setAdminModal(null)} onSubmit={changeAdminPassword} />}
       {scheduleEditor && canEditSchedule && <ScheduleModal editor={scheduleEditor} members={members} categories={categories} onClose={() => setScheduleEditor(null)} onSubmit={saveSchedule} onDelete={scheduleEditor.mode === "edit" ? () => deleteSchedules([scheduleEditor.item.id]) : undefined} />}
@@ -935,14 +989,14 @@ type CalendarInteractionProps = {
   onSelectCell: (target: CellTarget) => void;
   onSelectSchedule: (item: ScheduleItem, additive?: boolean) => void;
   onEditSchedule: (item: ScheduleItem) => void;
-  onCreateSchedule: (target: CellTarget) => void;
+  onCreateSchedule: (target?: Partial<CellTarget>) => void;
   onMoveSchedule: (id: string, target: CellTarget) => void;
   onPointerDragStart: (id: string, event: React.PointerEvent<HTMLElement>) => void;
   onContextMenu: (event: React.MouseEvent, item: ScheduleItem) => void;
   onCellContextMenu: (event: React.MouseEvent, target: CellTarget) => void;
 };
 
-function SchedulePage({ view, setView, calendarDate, onPrevious, onNext, onToday, group, setGroup, members, allMembers, schedules, categories, ...interactions }: CalendarInteractionProps & {
+function SchedulePage({ view, setView, calendarDate, onPrevious, onNext, onToday, group, setGroup, selectedMemberId, onMemberChange, memberOptions, members, schedules, categories, ...interactions }: CalendarInteractionProps & {
   view: CalendarView;
   setView: (view: CalendarView) => void;
   calendarDate: Date;
@@ -951,14 +1005,16 @@ function SchedulePage({ view, setView, calendarDate, onPrevious, onNext, onToday
   onToday: () => void;
   group: string;
   setGroup: (group: string) => void;
-  allMembers: Member[];
+  selectedMemberId: string;
+  onMemberChange: (memberId: string) => void;
+  memberOptions: Member[];
 }) {
   return (
     <div className="page-layout schedule-page">
       <section className="content-column">
         <div className="page-heading">
           <div><span className="eyebrow">SCHEDULE</span><h1>みんなの予定</h1><p>{formatPeriod(calendarDate, view)} ・ <b>{members.length}名を表示中</b></p></div>
-          {interactions.editable && <button className="compact-add" onClick={() => interactions.onCreateSchedule({ memberId: allMembers[0]?.id ?? "", date: dateKey(calendarDate) })}>＋ 予定を登録</button>}
+          {interactions.editable && <button className="compact-add" onClick={() => interactions.onCreateSchedule({ date: dateKey(calendarDate) })}>＋ 予定を登録</button>}
         </div>
 
         <div className="schedule-toolbar">
@@ -970,6 +1026,7 @@ function SchedulePage({ view, setView, calendarDate, onPrevious, onNext, onToday
           </div>
           <div className="toolbar-right">
             <label className="group-select"><span className="filter-icon" aria-hidden="true">≡</span><select value={group} onChange={(event) => setGroup(event.target.value)} aria-label="表示グループ">{groups.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label className="group-select member-select"><span>表示ユーザー</span><select value={selectedMemberId} onChange={(event) => onMemberChange(event.target.value)} aria-label="表示ユーザー" title={memberOptions.find(member => member.id === selectedMemberId)?.name ?? "全員"}><option value="">全員</option>{memberOptions.map(member => <option value={member.id} key={member.id}>{member.name}</option>)}</select></label>
             <div className="view-switch" aria-label="カレンダー表示">
               <button className={view === "day" ? "active" : ""} onClick={() => setView("day")}>日</button>
               <button className={view === "week" ? "active" : ""} onClick={() => setView("week")}>週</button>
@@ -1133,7 +1190,7 @@ function MonthView({ calendarDate, holidays, members, schedules, categories, edi
   );
 }
 
-function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs, onUndo, onAddMember, onEditMember, onDeleteMember, onMoveMember, onAddCategory, onEditCategory, onDeleteCategory, onMoveCategory, onChangeAdminPassword, onImportHolidays }: {
+function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs, onUndo, onAddMember, onEditMember, onDeleteMember, onMoveMember, onAddCategory, onEditCategory, onDeleteCategory, onMoveCategory, onChangeAdminPassword, onImportHolidays, onOpenDownloads }: {
   tab: ManagementTab;
   setTab: (tab: ManagementTab) => void;
   members: Member[];
@@ -1151,18 +1208,19 @@ function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs
   onMoveCategory: (category: ScheduleCategory, direction: -1 | 1) => void;
   onChangeAdminPassword: () => void;
   onImportHolidays: () => void;
+  onOpenDownloads: () => void;
 }) {
   const addAction = tab === "members" ? onAddMember : tab === "categories" ? onAddCategory : null;
   return (
     <div className="standard-page management-page">
-      <div className="page-heading"><div><span className="eyebrow">ADMIN MODE</span><h1>ユーザー・試験室・予定種別管理</h1><p>管理者モードで、利用者と試験室、予定種別を管理します</p></div><div className="page-heading-actions"><button className="secondary-button" onClick={onImportHolidays}>祝日CSVを取込</button><button className="secondary-button" onClick={onChangeAdminPassword}>管理者パスワード変更</button>{addAction && <button className="primary-button" onClick={addAction}>＋ {tab === "members" ? "ユーザー・試験室を追加" : "予定種別を追加"}</button>}</div></div>
+      <div className="page-heading"><div><span className="eyebrow">ADMIN MODE</span><h1>ユーザー・試験室・予定種別管理</h1><p>管理者モードで、利用者と試験室、予定種別を管理します</p></div><div className="page-heading-actions"><button className="secondary-button" onClick={onOpenDownloads}>JSONをダウンロード</button><button className="secondary-button" onClick={onImportHolidays}>祝日CSVを取込</button><button className="secondary-button" onClick={onChangeAdminPassword}>管理者パスワード変更</button>{addAction && <button className="primary-button" onClick={addAction}>＋ {tab === "members" ? "ユーザー・試験室を追加" : "予定種別を追加"}</button>}</div></div>
       <div className="management-tabs"><button className={tab === "members" ? "active" : ""} onClick={() => setTab("members")}>ユーザー <span>{members.length}</span></button><button className={tab === "categories" ? "active" : ""} onClick={() => setTab("categories")}>予定種別 <span>{categories.length}</span></button><button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>操作履歴 <span>{auditLogs.length}</span></button></div>
       {tab === "members" ? (
         <div className="members-table-wrap"><table className="members-table"><thead><tr><th>表示順</th><th>ユーザー／試験室</th><th>種別</th><th>内線</th><th>操作</th></tr></thead><tbody>{members.map((member, index) => <tr key={member.id}><td><div className="order-control"><b>{index + 1}</b><button type="button" aria-label={`${member.name}を上へ`} disabled={index === 0} onClick={() => onMoveMember(member, -1)}>↑</button><button type="button" aria-label={`${member.name}を下へ`} disabled={index === members.length - 1} onClick={() => onMoveMember(member, 1)}>↓</button></div></td><td><Avatar member={member} small /><b>{member.name}</b></td><td><span className={`role-badge ${member.group === "試験室" ? "room" : "user"}`}>{member.group === "試験室" ? "試験室" : "一般ユーザー"}</span></td><td><span>{member.extension || "—"}</span></td><td className="table-actions"><button onClick={() => onEditMember(member)}>編集</button><button className="danger" onClick={() => onDeleteMember(member)}>削除</button></td></tr>)}</tbody></table></div>
       ) : tab === "categories" ? (
         <div className="category-management-list">{categories.map((category, index) => <article key={category.id}><div className="order-control category-order"><b>{index + 1}</b><button type="button" aria-label={`${category.name}を上へ`} disabled={index === 0} onClick={() => onMoveCategory(category, -1)}>↑</button><button type="button" aria-label={`${category.name}を下へ`} disabled={index === categories.length - 1} onClick={() => onMoveCategory(category, 1)}>↓</button></div><span className="category-swatch" style={{ background: category.color }} /><div><h2>{category.name}</h2><p>使用中の予定 {schedules.filter((item) => item.category === category.name).length}件</p></div><button onClick={() => onEditCategory(category)}>編集</button><button className="danger" onClick={() => onDeleteCategory(category)}>削除</button></article>)}</div>
       ) : (
-        <div className="audit-list">{auditLogs.length ? auditLogs.map((entry) => <article key={entry.id}><span className="audit-icon">↺</span><div><b>{entry.summary}</b><small>{entry.actorName} ・ {new Date(entry.createdAt).toLocaleString("ja-JP")}</small></div><em>{entry.action}</em>{entry.canUndo && <button onClick={() => onUndo(entry)}>取り消す</button>}</article>) : <EmptyState>操作履歴はまだありません</EmptyState>}</div>
+        <div className="audit-list">{auditLogs.length ? auditLogs.map((entry) => <article key={entry.id}><span className="audit-icon">↺</span><div><b>{entry.summary}</b><small>{entry.actorLabel} ・ {new Date(entry.createdAt).toLocaleString("ja-JP")}</small></div><em>{entry.action}</em>{entry.canUndo && <button onClick={() => onUndo(entry)}>取り消す</button>}</article>) : <EmptyState>操作履歴はまだありません</EmptyState>}</div>
       )}
     </div>
   );
@@ -1170,6 +1228,65 @@ function ManagementPage({ tab, setTab, members, categories, schedules, auditLogs
 
 function ModalShell({ title, eyebrow, onClose, children }: { title: string; eyebrow: string; onClose: () => void; children: React.ReactNode }) {
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal" role="dialog" aria-modal="true" aria-label={title}><header><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div><button onClick={onClose} aria-label="閉じる">×</button></header>{children}</section></div>;
+}
+
+function JsonDownloadsModal({ publishStatus, onClose, onInspect, onDownload }: {
+  publishStatus: AvailabilityPublishStatus | null;
+  onClose: () => void;
+  onInspect: () => Promise<JsonDownloadInfo[]>;
+  onDownload: (kind: JsonDownloadKind) => Promise<void>;
+}) {
+  const [files, setFiles] = useState<JsonDownloadInfo[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const inspectRef = useRef(onInspect);
+  useEffect(() => {
+    let active = true;
+    void inspectRef.current().then(result => { if (active) setFiles(result); })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "ファイル情報を取得できません"); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, []);
+  async function refresh() {
+    setBusy(true); setError("");
+    try { setFiles(await onInspect()); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "ファイル情報を取得できません"); }
+    finally { setBusy(false); }
+  }
+  async function download(kind: JsonDownloadKind) {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await onDownload(kind);
+      setMessage("ブラウザへ保存要求を送信しました。ダウンロード先を確認してください。");
+      try { setFiles(await onInspect()); }
+      catch { setError("ダウンロード後の情報更新に失敗しました。保存されたファイルはブラウザで確認してください。"); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "ダウンロードに失敗しました"); }
+    finally { setBusy(false); }
+  }
+  const timestamp = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : "—";
+  return <ModalShell title="JSONファイルをダウンロード" eyebrow="ADMIN DOWNLOADS" onClose={() => { if (!busy) onClose(); }}>
+    <div className="modal-form">
+      <p className="modal-guidance full">保存済みファイルを取得します。この操作でバックアップを作り直したり、Tamanegiのファイルを読み戻したりはしません。</p>
+      <p className="form-notice full">バックアップは毎日22時作成の最新1世代で、作成時点の対象開始日以降に終了する予定を含みます。件名・メモ・認証ハッシュ等を含むため非公開で保管し、GitHubや公開フォルダへ置かないでください。</p>
+      <p className="modal-guidance full">公開JSONはOriginの生成済みファイルです。配信状態：{publishStatus?.pending === false ? "送信済み（実際の公開画面も別途確認してください）" : "再送待ち／未確認。Tamanegiの内容と異なる可能性があります"}</p>
+      <div className="download-files full">{files.map(file => <article className="download-file" key={file.kind}>
+        <h3>{file.title}</h3><p><code>{file.filename}</code></p>
+        {file.ready ? <><p>作成日時：{timestamp(file.updatedAt)}（日本時間） ／ {file.bytes?.toLocaleString()}バイト</p>
+          {file.fromDate && <p>対象開始日：{file.fromDate} ／ 予定{file.count}件</p>}
+          {file.rangeStart && <p>対象期間：{file.rangeStart}〜{file.rangeEnd}</p>}
+          {file.kind === "holidays" && <p>登録済み祝日：{file.count}件（収録済み全祝日年）</p>}
+          {file.sourceVersion !== undefined && <p>元データ版：{file.sourceVersion}</p>}
+        </> : <p role="status">{file.error}</p>}
+        <button type="button" className="secondary-button" disabled={busy || !file.ready} onClick={() => { void download(file.kind); }}>ダウンロード</button>
+      </article>)}</div>
+      <p className="modal-guidance full">画面取得の上限：バックアップ16MiB、空き状況128KiB、祝日1MiB。上限を超えた場合はサーバー管理者に直接取得を依頼してください。</p>
+      {busy && <p className="full" role="status">処理中…</p>}
+      {message && <p className="full" role="status">{message}</p>}
+      {error && <p className="form-notice error full" role="alert">{error}</p>}
+      <footer><button type="button" className="secondary-button" disabled={busy} onClick={onClose}>閉じる</button><button type="button" className="primary-button" disabled={busy} onClick={() => { void refresh(); }}>情報を更新</button></footer>
+    </div>
+  </ModalShell>;
 }
 
 function HolidayImportModal({ data, onClose, onPreview, onImport }: {

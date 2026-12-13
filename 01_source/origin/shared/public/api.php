@@ -9,6 +9,8 @@ require_once __DIR__ . '/portal-access.php';
 require_once __DIR__ . '/schedule-import.php';
 require_once __DIR__ . '/member-id-scheme.php';
 require_once __DIR__ . '/scheduler-holidays.php';
+require_once __DIR__ . '/audit-log.php';
+require_once __DIR__ . '/admin-download.php';
 
 /*
  * 内部Linuxサーバー上で動作する共有APIです。
@@ -215,6 +217,7 @@ function db(): PDO {
     $pdo->exec('CREATE TABLE IF NOT EXISTS app_state (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL, actor_name TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL, before_json TEXT, after_json TEXT, created_at TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0)');
     $pdo->exec('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    kptc_audit_initialize($pdo);
     kptc_auth_create_tables($pdo);
     $count = (int)$pdo->query('SELECT COUNT(*) FROM app_state')->fetchColumn();
     if ($count === 0) {
@@ -297,7 +300,7 @@ function current_record(PDO $pdo): array {
 }
 
 function audit_list(PDO $pdo): array {
-    $rows = $pdo->query('SELECT id,actor_id,actor_name,action,summary,created_at,undone,before_json FROM audit_logs ORDER BY id DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $pdo->query('SELECT id,actor_id,actor_name,portal_user_id,action,summary,created_at,undone,before_json FROM audit_logs ORDER BY id DESC LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
     $historySeen = false;
     // 取り消し可能なのは、履歴上で最後に行われたデータ変更だけです。
     return array_map(function($row) use (&$historySeen) {
@@ -309,6 +312,7 @@ function audit_list(PDO $pdo): array {
         }
         return [
             'id'=>(int)$row['id'], 'actorId'=>$row['actor_id'], 'actorName'=>$row['actor_name'],
+            'actorLabel'=>kptc_audit_actor_label($row), 'portalUserId'=>$row['portal_user_id'],
             'action'=>$row['action'], 'summary'=>$row['summary'], 'createdAt'=>$row['created_at'], 'canUndo'=>$canUndo,
         ];
     }, $rows);
@@ -400,6 +404,29 @@ $action = $_GET['action'] ?? 'bootstrap';
 // 初期データ取得時に一般モードのセッションを自動開始します。
 if ($action === 'bootstrap') respond(bootstrap_payload($pdo));
 
+if ($action === 'download-info' || $action === 'download-json') {
+    require_post();
+    $admin = require_admin();
+    if ($action === 'download-info') respond(bootstrap_payload($pdo) + ['files'=>kptc_download_info()]);
+    $input = body();
+    $kind = $input['kind'] ?? null;
+    if (!is_string($kind) || !array_key_exists($kind,kptc_download_definitions())) respond(['error'=>'ダウンロードの種類が不正です'],422);
+    try {
+        $prepared = kptc_prepare_download($kind);
+    } catch (Throwable $error) {
+        respond(['error'=>'ファイルが未作成・読込不可・形式不正、または容量上限超過です。管理者がサーバーの生成状況を確認してください'],503);
+    }
+    $record = current_record($pdo);
+    kptc_audit_record($pdo,(string)$admin['member_id'],member_name($record['state'],(string)$admin['member_id']),'JSONダウンロード',$prepared['metadata']['title'].'のダウンロード',null,null);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Disposition: attachment; filename="'.$prepared['metadata']['filename'].'"');
+    header('Cache-Control: no-store, private');
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: '.strlen($prepared['contents']));
+    echo $prepared['contents'];
+    exit;
+}
+
 if ($action === 'admin-mode-enter') {
     require_post();
     require_auth_user();
@@ -446,7 +473,7 @@ if ($action === 'admin-mode-password') {
     }
     $record = current_record($pdo);
     $actorName = member_name($record['state'], (string)$admin['member_id']);
-    $pdo->prepare('INSERT INTO audit_logs(actor_id,actor_name,action,summary,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?)')->execute([(string)$admin['member_id'],$actorName,'管理者設定','管理者パスワードを変更',null,null,date(DATE_ATOM)]);
+    kptc_audit_record($pdo,(string)$admin['member_id'],$actorName,'管理者設定','管理者パスワードを変更',null,null);
     respond(bootstrap_payload($pdo));
 }
 
@@ -549,7 +576,7 @@ if ($action === 'member-account') {
         $after = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $nextVersion = $record['version'] + 1;
         $pdo->prepare('UPDATE app_state SET payload=?,version=?,updated_at=? WHERE id=1')->execute([$after,$nextVersion,$now]);
-        $pdo->prepare('INSERT INTO audit_logs(actor_id,actor_name,action,summary,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?)')->execute([(string)$admin['member_id'],$actorName,$actionName,$summary,$actionName==='所属ID変更'?null:$before,$actionName==='所属ID変更'?null:$after,$now]);
+        kptc_audit_record($pdo,(string)$admin['member_id'],$actorName,$actionName,$summary,$actionName==='所属ID変更'?null:$before,$actionName==='所属ID変更'?null:$after,$now);
         mark_availability_publish_pending($pdo);
         $pdo->commit();
         if ($sessionRevision !== null) $_SESSION['auth_revision'] = $sessionRevision;
@@ -641,8 +668,7 @@ if ($action === 'import-schedules') {
         $after = json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $pdo->prepare('UPDATE app_state SET payload=?,version=?,updated_at=? WHERE id=1')->execute([$after,$nextVersion,$now]);
         $actorId = (string)$editor['member_id'];
-        $pdo->prepare('INSERT INTO audit_logs(actor_id,actor_name,action,summary,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?)')
-            ->execute([$actorId,member_name($state,$actorId),'JSON取込','予定をJSONから'.$plan['added'].'件登録',$before,$after,$now]);
+        kptc_audit_record($pdo,$actorId,member_name($state,$actorId),'JSON取込','予定をJSONから'.$plan['added'].'件登録',$before,$after,$now);
         mark_availability_publish_pending($pdo);
         $pdo->commit();
         $importCommitted = true;
@@ -743,7 +769,7 @@ if ($action === 'save-delta') {
     $now = date(DATE_ATOM);
     $pdo->prepare('UPDATE app_state SET payload=?,version=?,updated_at=? WHERE id=1')->execute([$after,$nextVersion,$now]);
     $name = member_name($state, $actorId);
-    $pdo->prepare('INSERT INTO audit_logs(actor_id,actor_name,action,summary,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?)')->execute([$actorId,$name,(string)($input['action'] ?? '更新'),(string)($input['summary'] ?? 'データを更新'),$before,$after,$now]);
+    kptc_audit_record($pdo,$actorId,$name,(string)($input['action'] ?? '更新'),(string)($input['summary'] ?? 'データを更新'),$before,$after,$now);
     mark_availability_publish_pending($pdo);
     $pdo->commit();
     attempt_availability_publish($pdo, $state, $nextVersion);
@@ -786,8 +812,7 @@ if ($action === 'save') {
     $stmt = $pdo->prepare('UPDATE app_state SET payload=?,version=?,updated_at=? WHERE id=1');
     $stmt->execute([$after,$nextVersion,date(DATE_ATOM)]);
     $name = member_name($state, $actorId);
-    $log = $pdo->prepare('INSERT INTO audit_logs(actor_id,actor_name,action,summary,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?)');
-    $log->execute([$actorId,$name,(string)($input['action'] ?? '更新'),(string)($input['summary'] ?? 'データを更新'),$before,$after,date(DATE_ATOM)]);
+    kptc_audit_record($pdo,$actorId,$name,(string)($input['action'] ?? '更新'),(string)($input['summary'] ?? 'データを更新'),$before,$after);
     mark_availability_publish_pending($pdo);
     $pdo->commit();
     attempt_availability_publish($pdo, $state, $nextVersion);
@@ -824,8 +849,7 @@ if ($action === 'undo') {
     $update->execute([$restoredJson,$nextVersion,date(DATE_ATOM)]);
     $pdo->prepare('UPDATE audit_logs SET undone=1 WHERE id=?')->execute([$auditId]);
     $name = member_name($restored, $actorId);
-    $log = $pdo->prepare('INSERT INTO audit_logs(actor_id,actor_name,action,summary,before_json,after_json,created_at) VALUES(?,?,?,?,?,?,?)');
-    $log->execute([$actorId,$name,'取り消し','「'.$target['summary'].'」を取り消し',json_encode($record['state'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),$restoredJson,date(DATE_ATOM)]);
+    kptc_audit_record($pdo,$actorId,$name,'取り消し','「'.$target['summary'].'」を取り消し',json_encode($record['state'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),$restoredJson);
     mark_availability_publish_pending($pdo);
     $pdo->commit();
     attempt_availability_publish($pdo, $restored, $nextVersion);

@@ -1,7 +1,7 @@
 /** 配布版を一時PHPサーバーで動かし、renkon→origin→APIを実通信で検証します。 */
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,8 @@ try {
   });
   assert.equal((await fetch(base+'/origin/Scheduler/')).status,403);
   assert.equal((await fetch(base+'/origin/Scheduler/api.php?action=bootstrap')).status,403);
+  assert.equal((await fetch(base+'/origin/Scheduler/api.php?action=download-json',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"kind":"backup"}'})).status,403);
+  for(const helper of ['admin-download.php','audit-log.php','scheduler-backup.php'])assert.equal((await fetch(base+'/origin/Scheduler/'+helper)).status,404,'Private helper cannot be browsed');
   assert.equal((await fetch(base+'/renkon/open-scheduler.php?user_id=12')).status,403);
   const locations = [];
   for (let i=0;i<2;i++) {
@@ -88,12 +90,43 @@ try {
   const noChange = await post('save-delta', savedPayload, { version: savedPayload.version, delta: empty });
   assert.equal(noChange.status, 200);
   assert.equal((await noChange.json()).version, savedPayload.version, 'Empty delta must not increment version');
+  assert.equal((await post('download-info',savedPayload,{})).status,403,'General mode cannot inspect private exports');
+  assert.equal((await post('download-json',savedPayload,{kind:'backup'})).status,403,'General mode cannot download backups');
+  const legacyAudit=spawnSync('php',['-r','$p=new PDO("sqlite:".$argv[1]);$p->prepare("INSERT INTO audit_logs(actor_id,actor_name,action,summary,created_at) VALUES(?,?,?,?,?)")->execute([$argv[2],"小山主研","更新","legacy-audit",date(DATE_ATOM)]);$p->exec("DELETE FROM app_meta WHERE key=\'audit_portal_id_v1\'");',join(temporary,'test.sqlite'),savedPayload.state.members[0].id],{encoding:'utf8'});
+  assert.equal(legacyAudit.status,0,legacyAudit.stderr);
   const admin = await post('admin-mode-enter', savedPayload, { password: testPassword });
   assert.equal(admin.status, 200);
   cookie = admin.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') || cookie;
   const adminPayload = await admin.json();
   assert.equal(adminPayload.role, 'admin');
   assert.notEqual(adminPayload.csrfToken, savedPayload.csrfToken);
+  assert.equal(adminPayload.audit.find(a=>a.summary==='legacy-audit').actorLabel,'ID 999');
+  assert.equal(adminPayload.audit.find(a=>a.summary==='差分保存試験').portalUserId,'007');
+  assert.equal(adminPayload.audit.find(a=>a.summary==='差分保存試験').actorLabel,'ID 007');
+  assert.equal((await fetch(base+'/origin/Scheduler/api.php?action=download-json',{headers:{cookie}})).status,405,'Download must use POST');
+  assert.equal((await post('download-json',{...adminPayload,csrfToken:'wrong'},{kind:'backup'})).status,403,'Download requires CSRF');
+  assert.equal((await post('download-json',adminPayload,{kind:'../test.sqlite'})).status,422,'No arbitrary paths');
+  assert.equal((await post('download-json',adminPayload,{kind:'backup'})).status,503,'Missing backup is not silently generated');
+  const initialFiles=await (await post('download-info',adminPayload,{})).json();
+  assert.equal(initialFiles.files.find(f=>f.kind==='backup').ready,false);
+  const backupPath=join(temporary,'backups','scheduler-latest.json');
+  const backup=spawnSync('php',['-r','require $argv[1];kptc_backup_run($argv[2],$argv[3]);',fileURLToPath(new URL('../../02_release/origin/Scheduler/scheduler-backup.php',import.meta.url)),join(temporary,'test.sqlite'),backupPath],{encoding:'utf8'});
+  assert.equal(backup.status,0,backup.stderr);
+  const files=await (await post('download-info',adminPayload,{})).json();
+  assert.equal(files.files.length,3);assert.ok(files.files.every(f=>f.ready));
+  for(const [kind,path,filename] of [['backup',backupPath,'scheduler-latest.json'],['availability',join(temporary,'public.json'),'public-availability.json'],['holidays',join(temporary,'public-holidays.json'),'public-holidays.json']]){
+    const response=await post('download-json',adminPayload,{kind,portalUserId:'123'});
+    assert.equal(response.status,200);assert.match(response.headers.get('content-disposition'),new RegExp(filename.replaceAll('.','\\.')));
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    assert.equal(await response.text(),await readFile(path,'utf8'),'Downloaded bytes match stored file');
+  }
+  const afterDownloads=await (await fetch(base+'/origin/Scheduler/api.php?action=bootstrap',{headers:{cookie}})).json();
+  assert.equal(afterDownloads.version,adminPayload.version,'Download and audit do not change schedules');
+  assert.ok(afterDownloads.audit.filter(a=>a.action==='JSONダウンロード').every(a=>a.portalUserId==='007'),'Cannot spoof actor ID in body');
+  const originalPublic=await readFile(join(temporary,'public.json'),'utf8');
+  await writeFile(join(temporary,'public.json'),'{}');
+  assert.equal((await post('download-json',adminPayload,{kind:'availability'})).status,503,'Malformed export blocked');
+  await writeFile(join(temporary,'public.json'),originalPublic);
   assert.equal((await uploadHolidays('preview',adminPayload,holidayCsv,'','wrong-csrf')).status,403);
   assert.equal((await uploadHolidays('apply',adminPayload,holidayCsv,adminPayload.holidays.revision)).status,409,'Preview required');
   const publicBefore = await readFile(join(temporary,'public.json'),'utf8');
@@ -227,6 +260,24 @@ try {
   assert.equal(roomCheck.status,0,roomCheck.stderr);
   assert.deepEqual(JSON.parse(roomCheck.stdout).map(r=>r.id),['t001','t002','t003']);
   assert.deepEqual(JSON.parse(roomCheck.stdout).map(r=>r.image),['m6.png','m7.png','m8.png']);
+  const nextPortal=await fetch(base+'/renkon/open-scheduler.php?user_id=008',{redirect:'manual'});
+  const nextEntry=await fetch(nextPortal.headers.get('location'));
+  cookie=Object.values(Object.fromEntries(nextEntry.headers.getSetCookie().map(v=>{const c=v.split(';')[0];return [c.split('=')[0],c];}))).join('; ');
+  const nextBootstrap=await fetch(base+'/origin/Scheduler/api.php?action=bootstrap',{headers:{cookie}});
+  cookie=nextBootstrap.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')||cookie;
+  const nextUser=await nextBootstrap.json();
+  assert.equal(nextUser.portalUserId,'008');assert.equal(nextUser.role,'user');
+  assert.equal(nextUser.currentUserId,changed.currentUserId,'Internal account is independent of portal actor ID');
+  const nextSave=await post('save-delta',nextUser,{version:nextUser.version,action:'予定作成',summary:'portal-008-action',portalUserId:'999',delta:{scheduleUpserts:[{...createdSchedule,id:'actor-008-test'}],scheduleDeleteIds:[]}});
+  assert.equal(nextSave.status,200);const nextSaved=await nextSave.json();
+  const nextAdmin=await post('admin-mode-enter',nextSaved,{password:testPassword});
+  assert.equal(nextAdmin.status,200);cookie=nextAdmin.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')||cookie;
+  const nextAdminPayload=await nextAdmin.json();
+  assert.equal(nextAdminPayload.audit.find(a=>a.summary==='portal-008-action').actorLabel,'ID 008');
+  assert.ok(nextAdminPayload.audit.some(a=>a.portalUserId==='007'),'Other operator history retained');
+  const exited=await post('admin-mode-exit',nextAdminPayload,{});const userAgain=await exited.json();
+  assert.equal(userAgain.role,'user');
+  assert.equal((await post('download-json',userAgain,{kind:'backup'})).status,403,'Leaving admin mode removes download access');
   console.log('CBC HTTP: auth/save/import; IDs; official holiday CSV, append-only storage, public holiday export/delivery and revision monitoring: OK');
 } finally {
   server.kill('SIGTERM');
