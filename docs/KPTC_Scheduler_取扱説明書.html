@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KPTC Scheduler 取扱説明書</title><style>
+    :root { --navy:#12324a; --blue:#1f67a5; --pale:#edf6fb; --green:#16745a; --yellow:#fff5ce; --red:#a93636; --line:#ccd9e2; --ink:#202a31; --muted:#5b6973; --paper:#fff; --code:#16212a; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; color:var(--ink); background:#f3f7f9; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif; line-height:1.8; }
+    header { color:#fff; background:linear-gradient(135deg,#0e2b40,#1f6790); padding:46px max(24px,calc((100% - 1120px)/2)); }
+    header p { max-width:850px; margin:10px 0 0; color:#dcebf4; }
+    header a { color:#bfe9ff; }
+    header .tag { display:inline-block; padding:3px 10px; border:1px solid #8ec1df; border-radius:999px; font-size:.82rem; }
+    h1 { margin:12px 0 0; font-size:clamp(1.8rem,4vw,2.8rem); line-height:1.3; }
+    h2 { margin-top:0; color:var(--navy); font-size:1.7rem; border-bottom:3px solid #65a9d1; padding-bottom:8px; }
+    h3 { margin-top:2.2em; color:#164c70; font-size:1.25rem; }
+    h4 { color:var(--navy); }
+    a { color:#075d9a; }
+    main { max-width:1120px; margin:0 auto; display:grid; grid-template-columns:250px minmax(0,1fr); gap:26px; padding:30px 20px 70px; }
+    nav { position:sticky; top:18px; align-self:start; max-height:calc(100vh - 36px); overflow:auto; background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:18px; }
+    nav b { color:var(--navy); }
+    nav ol { padding-left:1.4rem; margin-bottom:0; }
+    nav a { text-decoration:none; color:#334b5a; }
+    nav a:hover { text-decoration:underline; }
+    article { min-width:0; }
+    section { margin-bottom:24px; padding:28px 32px; background:var(--paper); border:1px solid var(--line); border-radius:14px; box-shadow:0 5px 18px rgba(22,52,72,.05); }
+    .lead { font-size:1.08rem; }
+    .callout { margin:18px 0; padding:14px 17px; border-left:5px solid var(--blue); background:var(--pale); border-radius:6px; }
+    .warning { border-left-color:#d49b16; background:var(--yellow); }
+    .danger { border-left-color:var(--red); background:#fff0f0; }
+    .success { border-left-color:var(--green); background:#eaf8f3; }
+    .checkpoint { border:1px solid #91cbb8; background:#f1fbf7; border-radius:8px; padding:12px 16px; }
+    .checkpoint::before { content:"確認ポイント　"; color:var(--green); font-weight:700; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#edf1f4; border-radius:4px; padding:.1em .35em; }
+    pre { overflow-x:auto; padding:17px 18px; color:#e8f1f6; background:var(--code); border-radius:9px; line-height:1.55; font-size:.9rem; }
+    pre code { color:inherit; background:none; padding:0; }
+    table { width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse; margin:16px 0; font-size:.95rem; }
+    th,td { padding:10px 12px; border:1px solid var(--line); vertical-align:top; text-align:left; overflow-wrap:anywhere; }
+    th { color:var(--navy); background:#eaf2f7; }
+    th code,td code { white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
+    .config-table { font-size:.88rem; line-height:1.65; }
+    .config-table th,.config-table td { padding:8px 9px; }
+    .config-table col:nth-child(1) { width:23%; }
+    .config-table col:nth-child(2) { width:25%; }
+    .config-table col:nth-child(3) { width:36%; }
+    .config-table col:nth-child(4) { width:16%; }
+    .history-table col:nth-child(1) { width:17%; }
+    .history-table col:nth-child(2) { width:83%; }
+    .history-table td:first-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .glossary-table col:nth-child(1) { width:28%; }
+    .glossary-table col:nth-child(2) { width:72%; }
+    ul,ol { padding-left:1.5rem; }
+    li+li { margin-top:.25rem; }
+    .flow { display:grid; grid-template-columns:1fr 55px 1fr 55px 1fr; gap:8px; align-items:stretch; margin:20px 0; }
+    .flow-box { padding:18px; border:2px solid #76a9c8; border-radius:10px; background:#f8fcff; text-align:center; }
+    .flow-box b { display:block; color:var(--navy); font-size:1.08rem; }
+    .arrow { display:grid; place-items:center; color:var(--blue); font-size:1.8rem; font-weight:700; }
+    .logic-diagram { margin:20px 0; overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:#fbfdfe; }
+    .logic-diagram svg { display:block; width:100%; min-width:920px; height:auto; }
+    .logic-diagram .zone { fill:#f7fafc; stroke:#7f9caf; stroke-width:2; }
+    .logic-diagram .public-zone { fill:#fffaf0; stroke:#bf913e; stroke-width:2; }
+    .logic-diagram .private-zone { fill:#eef7fc; stroke:#3279a8; stroke-width:2; }
+    .logic-diagram .secure-zone { fill:#fff4f4; stroke:#b55a5a; stroke-width:2; stroke-dasharray:7 5; }
+    .logic-diagram .component { fill:#fff; stroke:#7892a3; stroke-width:1.5; }
+    .logic-diagram .data-store { fill:#eef8f3; stroke:#3c876e; stroke-width:1.7; }
+    .logic-diagram .actor { fill:#f8f5ff; stroke:#7968a8; stroke-width:1.5; }
+    .logic-diagram .label { fill:var(--ink); font-size:14px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif; }
+    .logic-diagram .title { fill:var(--navy); font-size:17px; font-weight:700; }
+    .logic-diagram .small-label { fill:#4e5e68; font-size:12px; }
+    .logic-diagram .access-line { fill:none; stroke:#1f67a5; stroke-width:3; marker-end:url(#arrow-blue); }
+    .logic-diagram .data-line { fill:none; stroke:#16745a; stroke-width:3; marker-end:url(#arrow-green); }
+    .logic-diagram .manage-line { fill:none; stroke:#c07c12; stroke-width:2.5; stroke-dasharray:8 5; marker-end:url(#arrow-orange); }
+    .diagram-legend { display:flex; flex-wrap:wrap; gap:10px 20px; margin:12px 0 20px; padding:0; list-style:none; font-size:.9rem; }
+    .diagram-legend li { display:flex; align-items:center; gap:7px; margin:0; }
+    .legend-line { width:32px; height:0; border-top:3px solid var(--blue); }
+    .legend-line.data { border-color:var(--green); }
+    .legend-line.manage { border-color:#c07c12; border-top-style:dashed; }
+    .legend-box { width:26px; height:16px; border:2px dashed #b55a5a; background:#fff4f4; }
+    .tree { white-space:pre; line-height:1.45; }
+    .small { color:var(--muted); font-size:.9rem; }
+    .checklist { list-style:none; padding-left:0; }
+    .checklist li::before { content:"□"; margin-right:.5rem; color:var(--blue); font-weight:700; }
+    footer { max-width:1120px; margin:-45px auto 40px; padding:0 20px; color:var(--muted); font-size:.9rem; }
+    @media(max-width:860px){ main{display:block} nav{position:static;max-height:none;margin-bottom:24px} section{padding:23px 20px}.flow{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}.config-table,.issue-table{font-size:.8rem}.config-table th,.config-table td,.issue-table th,.issue-table td{padding:6px}.history-table col:nth-child(1){width:29%}.history-table col:nth-child(2){width:71%}.glossary-table col:nth-child(1){width:36%}.glossary-table col:nth-child(2){width:64%} }
+    @media print { body{background:#fff;font-size:10.5pt} header{padding:22mm 16mm} main{display:block;max-width:none;padding:10mm 12mm} nav{display:none} section{border:0;box-shadow:none;padding:0;break-before:page} section:first-child{break-before:auto} pre{white-space:pre-wrap;word-break:break-all} a{color:inherit;text-decoration:none} footer{margin:0}.logic-diagram{overflow:visible}.logic-diagram svg{min-width:0}.diagram-legend{font-size:8.5pt} }
+    .architecture { display:grid; gap:12px; margin:18px 0; }
+    .architecture .flow-box { text-align:left; }
+    .architecture .flow-box small { display:block; color:var(--muted); }
+    .architecture .data { background:#eaf8f3; border-color:#6ca48e; }
+    .architecture .external { background:#fff7e8; border-color:#c79c4c; }
+    .qa h3 { margin-top:1.7em; }
+  
+pre{white-space:pre-wrap;overflow-wrap:anywhere}pre code{white-space:inherit}table{font-size:.86rem;line-height:1.75}.two th:first-child{width:29%}.field-table th:first-child{width:19%}.field-table th:nth-child(2){width:13%}.field-table th:nth-child(3){width:68%}.history-table th:first-child{width:20%}.glossary-table th:first-child{width:26%}
+</style></head><body><header><span class="tag">KPTC SCHEDULER / USER GUIDE</span><h1>KPTC Scheduler<br>取扱説明書</h1><p>日常の予定操作と、JSONファイルを作成して複数予定を一括登録する方法</p><p>文書版1.0 ／ 作成日：2026年12月13日 ／ 対象：終日初期設定を含む現行版</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#start">最初に読む・利用開始</a></li><li><a href="#view">予定表の見方・表示の切り替え</a></li><li><a href="#create">予定を1件ずつ登録する</a></li><li><a href="#edit">編集・移動・コピー・削除</a></li><li><a href="#admin">管理者モードと設定</a></li><li><a href="#bulk">JSONで予定を一括登録する</a></li><li><a href="#schema">取込JSONの構造・項目一覧</a></li><li><a href="#ids">予定ID・ユーザーID・重複のルール</a></li><li><a href="#examples">一括作成の記入例</a></li><li><a href="#file">JSONファイルの作成・保存・分割</a></li><li><a href="#import-qa">JSON取込で困ったときのQ＆A</a></li><li><a href="#holidays">祝日・公開空き状況・JSONの違い</a></li><li><a href="#trouble">保存・接続で困ったとき</a></li><li><a href="#glossary">用語集・関連資料</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="start"><h2>1. 最初に読む・利用開始</h2><p class="lead">本書はKPTC Schedulerを日常利用する方と管理者モードの担当者向けの取扱説明書です。予定の作成・変更・共有、JSONファイルによる一括登録を説明します。サーバーの設置・復旧作業は<a href="KPTC_Scheduler_Docker構築手順書.html">構築手順書</a>を参照してください。</p><div class="callout"><strong>JSONでまとめて予定を作成する方へ：</strong><a href="#bulk">6章の取込手順</a>→<a href="#schema">7章の項目一覧</a>→<a href="#ids">8章のID</a>→<a href="#examples">9章の記入例</a>の順に確認してください。<a href="examples/schedules-import-example.json" download="schedules-import-example.json">編集用のJSON記入例を保存</a>できます。</div><ol><li>社内システムの入口からスケジューラを開きます。検証環境ではrenkonで3桁のユーザーIDを入力し、スケジューラへのリンクを開きます。</li><li>予定表が表示され、「● 共有済み」になっていることを確認します。スケジューラ専用のユーザー選択・パスワード入力画面はありません。</li><li>通常は一般モードで予定を操作します。JSON取込・ユーザー管理等が必要な場合だけ管理者モードへ切り替えます。</li></ol><table class="two"><thead><tr><th>モード</th><th>できること</th></tr></thead><tbody><tr><td>一般モード</td><td>予定の閲覧、全ユーザーの予定の追加・編集・移動・コピー・削除。</td></tr><tr><td>管理者モード</td><td>一般の機能に加え、ユーザー・試験室・分類の管理、予定JSON取込、祝日CSV追加、操作履歴・取消、管理者パスワード変更。</td></tr></tbody></table><p class="warning callout">取込用JSONには予定の件名・場所・メモ等が含まれます。GitHubや公開Webフォルダへ実データを置かず、管理された場所に保存してください。本書と添付JSONの予定は記入例であり、実際のDBへ登録したものではありません。</p></section>
+<section id="view"><h2>2. 予定表の見方・表示の切り替え</h2><table class="two"><thead><tr><th>画面の項目</th><th>操作・意味</th></tr></thead><tbody><tr><td>スケジュール</td><td>左側メニューから予定表へ戻ります。</td></tr><tr><td>日／週／月</td><td>表示範囲を切り替えます。週表示は月曜〜日曜。初期は現在日を基準に表示します。</td></tr><tr><td>‹／›</td><td>表示中の日・週・月を前後へ移動します。</td></tr><tr><td>今日／今週／今月</td><td>現在の日付を含む表示へ戻します。</td></tr><tr><td>表示グループ</td><td>電気通信係・試験室、または全グループへ切り替えます。</td></tr><tr><td>検索欄</td><td>表示するユーザー名・所属を絞り込みます。予定件名の全文検索ではありません。</td></tr><tr><td>予定ブロック</td><td>ユーザーと日付の枠に表示します。分類による色と、終日・午前・午後等の表示で確認します。</td></tr><tr><td>土日祝</td><td>色分けされます。祝日は登録済みデータを使い、未登録の将来年を自動で計算しません。</td></tr><tr><td>試験室予約</td><td>公開空き状況を別タブで開きます。予約申込の画面ではありません。</td></tr></tbody></table><p>予定が見つからない場合は、対象の日付、表示グループ、検索欄の文字を確認します。入力した予定の日付が現在月と異なれば、その日・週・月へ移動してください。</p></section>
+<section id="create"><h2>3. 予定を1件ずつ登録する</h2><ol><li>「＋ 予定を登録」を押します。日付枠のダブルクリック、または日付枠の右クリック→「新規予定作成」でも開けます。</li><li>ユーザーと開始・終了日を確認します。日付枠から開くと、その日付・ユーザーが初期選択されます。</li><li>時間帯・件名・場所・分類・メモを入力します。</li><li>「予定を登録」を押し、「● 共有済み」を確認します。</li></ol><table class="two"><thead><tr><th>入力欄</th><th>指定方法</th></tr></thead><tbody><tr><td>ユーザー</td><td>予定を割り当てる職員・試験室を選択。ほかのユーザーの予定も登録できます。</td></tr><tr><td>開始／終了</td><td>日付と時刻を指定。複数日の予定は終了日を変更。同日では終了時刻を開始より後にします。</td></tr><tr><td>時間帯</td><td>新規作成の初期値は終日（00:00〜23:59）。任意時刻は「時間を指定」を選びます。</td></tr><tr><td>件名</td><td>予定の名称。必須。</td></tr><tr><td>場所</td><td>会議室・訪問先等。任意。</td></tr><tr><td>分類</td><td>画面に登録されている予定種別を選択。</td></tr><tr><td>非公開</td><td>予定に識別表示を付けるフラグ。詳細を他の内部利用者から隠す権限ではありません。</td></tr><tr><td>メモ</td><td>補足・持ち物・共有事項等。任意。</td></tr></tbody></table><table class=""><thead><tr><th>時間帯</th><th>開始</th><th>終了</th></tr></thead><tbody><tr><td>終日（新規の初期値）</td><td>00:00</td><td>23:59</td></tr><tr><td>午前</td><td>09:00</td><td>12:00</td></tr><tr><td>午後</td><td>13:00</td><td>17:00</td></tr><tr><td>時間を指定</td><td>自分で設定</td><td>自分で設定</td></tr></tbody></table><p>既存予定の編集時は登録済み時刻を引き継ぎます。プリセットを選んでいる間は時刻が固定され、時刻欄を直接変更する場合は「時間を指定」へ切り替えます。</p><p class="warning callout"><strong>共有済みを確認してから終了してください。</strong>保存中は通信待ちです。保存失敗のまま再読み込み・タブを閉じる操作をすると、未保存の変更は失われます。</p></section>
+<section id="edit"><h2>4. 編集・移動・コピー・削除</h2><table class="two"><thead><tr><th>操作</th><th>手順</th></tr></thead><tbody><tr><td>編集</td><td>予定ブロックをダブルクリックして入力画面を開き、変更して「変更を保存」。選択後Enterでも開けます。</td></tr><tr><td>移動</td><td>別の日付・ユーザーの枠へドラッグ。移動元・移動先を確認し「移動する」。取消なら変更しません。複数日の日数を保って移動します。</td></tr><tr><td>コピー</td><td>予定を右クリック→「コピー」。貼付先の日付枠を右クリック→「貼り付け」。別IDの新規予定になります。</td></tr><tr><td>切り取り</td><td>予定を右クリック→「切り取り」。貼付先の日付枠で「貼り付け」。複製ではなく移動します。</td></tr><tr><td>削除</td><td>予定を右クリック→「削除」、または編集画面の「削除」。確認内容を読んで実行します。</td></tr><tr><td>複数選択</td><td>Shiftを押しながら予定をクリック。複数予定のコピー・貼付・削除が可能です。</td></tr><tr><td>選択解除</td><td>Shiftなしで別予定・日付枠をクリック、またはEsc。</td></tr><tr><td>複数貼付</td><td>基準予定からの日付差・ユーザーの表示順の位置関係を反映します。貼付後、各ユーザーと日付を必ず確認してください。</td></tr></tbody></table><table class="two"><thead><tr><th>キー操作</th><th>機能</th></tr></thead><tbody><tr><td>Ctrl＋C／MacはCommand＋C</td><td>選択中の予定をコピー。</td></tr><tr><td>Ctrl＋V／MacはCommand＋V</td><td>選択した日付枠へ貼り付け。</td></tr><tr><td>Delete（またはBackspace）</td><td>選択予定の削除確認。</td></tr><tr><td>Enter</td><td>選択した予定を編集。</td></tr><tr><td>Esc</td><td>選択・メニュー・開いている予定編集等を解除。</td></tr></tbody></table><p>入力欄で文字を編集している間は予定のショートカットではなく、入力欄の通常操作になります。切り取りは右クリックメニューを使います。コピーした予定はアプリ内で保持され、ページを閉じた後まで保持する保証はありません。</p></section>
+<section id="admin"><h2>5. 管理者モードと設定</h2><h3>5-1. 管理者モードへの切り替え</h3><ol><li>画面右上の「管理者モード」、または左側の「管理者モードへ」を押します。</li><li>管理者パスワードを入力します。</li><li>管理者向けメニューや「JSONから予定を取込」が表示されることを確認します。</li><li>作業後は「一般モードへ」または「一般モードへ戻る」で戻します。</li></ol><p>パスワードの初期設定・失念時の再設定はサーバー管理者へ依頼します。連続失敗時はしばらく待つ必要があります。パスワード・token・Cookieの値を問合せ文へ貼らないでください。</p><h3>5-2. ユーザー・試験室と分類</h3><p>左側「ユーザー・設定」を開き、対象タブで追加・編集・削除・上下移動を行います。ユーザーには氏名・表示文字・色・所属・内線を設定します。所属は電気通信係または試験室です。内部IDはe001〜／t001〜の自動採番で、自由入力できません。</p><p>削除すると紐付く予定等も削除される場合があるため確認してください。所属を変更すると内部IDも変わるため、作成済みの取込JSONのmemberIdを再確認します。表示順の変更だけではIDは変わりません。分類名の変更は使用予定へ反映され、削除時は別の分類へ付け替えます。</p><h3>5-3. 履歴とパスワード</h3><p>「操作履歴」では最近の操作と、「取り消す」が表示される対象操作を確認できます。取消は複数予定をまとめて戻す場合もあるため、説明を読んで実行します。任意の過去時点のDB全体を復元する機能ではありません。「管理者パスワード変更」は現在のパスワードを確認して新しい8〜128文字へ変更します。</p></section>
+<section id="bulk"><h2>6. JSONで予定を一括登録する</h2><p>JSONファイルに複数予定を書いて、管理者モードからまとめて登録できます。<strong>追加専用</strong>であり、既存予定を上書き・削除する機能ではありません。過去・未来の予定のいずれも対象です。</p><h3>6-1. 登録前の準備</h3><ol><li>登録先のユーザー・試験室と分類を先に用意します。JSON取込で自動作成されません。</li><li>管理者モードへ切り替え、「JSONから予定を取込」を押します。</li><li>「取込に使うユーザーID・予定種別を確認」を開き、現在のmemberIdと分類名を確認します。コピーする場合は半角・全角や余分な空白にも注意します。</li><li>7〜10章に従いJSONを作成します。大量の実データを初めて取り込む前は、サーバー管理者へDBの完全なバックアップを依頼し、少数で試します。</li></ol><h3>6-2. ファイルの選択・確認・登録</h3><ol><li>取込画面でJSONファイルを選択します。</li><li>「内容を確認する」を押します。この時点では予定は追加されません。</li><li>総件数・新規登録件数・登録済み件数と、先頭最大20件のユーザー・日付・時刻・件名・分類を確認します。<strong>表示された20件だけでなく、ファイル全体が取込対象です。</strong></li><li>「○件を登録する」を押します。新規0件の場合は追加操作できません。</li><li>登録結果を確認し、スケジュールに戻って対象日付・ユーザーの予定を確認します。「● 共有済み」を確認してから再読み込みし、予定が残ることを確かめます。</li></ol><p>確認中に別の変更が保存されると、古い確認結果では登録できません。「再試行」等で状態を確認し、内容確認をやり直します。登録中は再読み込み・連打をしないでください。ファイルを修正した場合は、選び直して確認からやり直します。</p><div class="callout"><strong>1ファイルの上限：</strong>UTF-8、1MiB（1,048,576バイト）、1〜5000予定。超える場合はschedules配列を複数ファイルへ分け、各ファイルを正しいJSONとして順に取り込みます。CSVやExcelファイルの拡張子を.jsonへ変えるだけでは取り込めません。</div></section>
+<section id="schema"><h2>7. 取込JSONの構造・項目一覧</h2><p>次のように、<code>schedules</code>配列の中へ、予定ごとのオブジェクトを並べます。1つの<code>{ }</code>が1予定です。まずは次のような少数の予定で試してください。e001は例なので、実際の登録先IDへ変更します。</p><pre data-json="import"><code>{
+  &quot;schedules&quot;: [
+    {
+      &quot;memberId&quot;: &quot;e001&quot;,
+      &quot;date&quot;: &quot;2027-01-12&quot;,
+      &quot;start&quot;: &quot;00:00&quot;,
+      &quot;end&quot;: &quot;23:59&quot;,
+      &quot;timePreset&quot;: &quot;all-day&quot;,
+      &quot;title&quot;: &quot;休暇&quot;,
+      &quot;category&quot;: &quot;休暇&quot;
+    }
+  ]
+}</code></pre><p>予定の配列だけを最上位へ置く形式も受け付けますが、本書では<code>{ "schedules": [...] }</code>へ統一します。「...」を文字としてファイルに記載してはいけません。</p><table class="field-table"><thead><tr><th>項目名</th><th>必要性</th><th>書き方・制限</th></tr></thead><tbody><tr><td>id</td><td>任意</td><td>予定ID。文字列、最大120バイト。全予定で一意。空白・制御文字不可。省略時は自動生成。空文字は不可。8章参照。</td></tr><tr><td>memberId</td><td>必須</td><td>登録先の内部ユーザーIDを文字列で指定。例e001、t001。実在する登録済みIDを使う。</td></tr><tr><td>date</td><td>必須</td><td>開始日。実在するYYYY-MM-DD。例2027-01-12。</td></tr><tr><td>endDate</td><td>任意</td><td>終了日。同形式で開始日以降。省略時はdateと同じ。</td></tr><tr><td>start</td><td>必須</td><td>開始時刻。文字列HH:mm、00:00〜23:59。空欄不可。</td></tr><tr><td>end</td><td>必須</td><td>終了時刻。文字列HH:mm。00:00〜23:59または24:00。同日予定はstartより後。</td></tr><tr><td>timePreset</td><td>任意</td><td>custom、all-day、morning、afternoon。省略時custom。次の時刻対応表と一致させる。</td></tr><tr><td>title</td><td>必須</td><td>空でない件名。文字列、最大1000バイト。</td></tr><tr><td>location</td><td>任意</td><td>場所。文字列、最大1000バイト。省略時は空文字。</td></tr><tr><td>category</td><td>必須</td><td>登録済み分類名と完全一致する文字列。ユーザーが名称変更した環境では現在の名称を使う。</td></tr><tr><td>memo</td><td>任意</td><td>メモ。文字列、最大20000バイト。省略時は空文字。改行はJSON上では<code>\n</code>と書く。</td></tr><tr><td>private</td><td>任意</td><td>trueまたはfalse。引用符を付けない。省略時false。</td></tr></tbody></table><p>バイト数は文字数と異なり、日本語の一般的な文字はUTF-8で3バイト程度です。表にない項目（repeat、ユーザー名のname等）を予定オブジェクトへ追加するとエラーになります。任意項目を使わない場合は省略し、nullや空文字を一律に埋めないでください。</p><h3>時間帯と時刻の対応</h3><table class=""><thead><tr><th>timePreset</th><th>意味</th><th>start</th><th>end</th></tr></thead><tbody><tr><td>all-day</td><td>終日</td><td>00:00</td><td>23:59</td></tr><tr><td>morning</td><td>午前</td><td>09:00</td><td>12:00</td></tr><tr><td>afternoon</td><td>午後</td><td>13:00</td><td>17:00</td></tr><tr><td>custom</td><td>任意時刻</td><td>例10:30</td><td>例11:45</td></tr></tbody></table><p class="warning callout"><strong>画面での新規予定の初期値「終日」は、JSON取込には自動適用されません。</strong>JSONではstart・endを必ず指定し、終日ならtimePresetもall-dayと書いてください。<code>"start": ""</code>や<code>"end": ""</code>はエラーです。</p><p>初期分類は休暇、機器点検、機器利用、キャンセル待ち、所内会議、出張・外出、その他です。<strong>JSON取込で未登録分類を自動で「その他」にする処理はありません。</strong>必要ならcategoryを登録済みの「その他」へ書き換えます。旧アプリ変換ツールの分類変換とは別の仕様です。</p></section>
+<section id="ids"><h2>8. 予定ID・ユーザーID・重複のルール</h2><h3>8-1. idとmemberIdは別のもの</h3><table class=""><thead><tr><th>項目</th><th>識別するもの</th><th>例</th></tr></thead><tbody><tr><td>id</td><td>予定そのもの。別ユーザーの予定を含め全予定で重複させない。</td><td>batch-202701-e001-0001</td></tr><tr><td>memberId</td><td>予定を割り当てる職員・試験室。複数予定が同じmemberIdを持てる。</td><td>e001／t001</td></tr><tr><td>社内入口の3桁ID</td><td>入口認証に使う情報。memberIdの代わりには使わない。</td><td>007等</td></tr></tbody></table><p>e001〜は電気通信係、t001〜は試験室です。番号と氏名・部屋名の組合せを推測せず、取込画面のID一覧を確認します。IDは取込後、予定とともにスケジューラのDBへ保存されます。</p><h3>8-2. 自分で予定IDを付ける方法</h3><p>半角英数字とハイフン等で、<code>作成元-年月-ユーザーID-通し番号</code>のようなルールを決めると管理しやすくなります。各ファイルで0001へリセットせず、同じ作成元・年月・ユーザーの中で重複しない番号を付けます。別の作成担当・元システムには別の接頭辞を付けてください。</p><p>例：<code>batch-202701-e001-0001</code>、<code>batch-202701-e001-0002</code>。同じ予定を再度取り込むときは、最初に付けたIDを維持します。JSONの配列順や日付から自動的に連番を付ける仕様ではありません。</p><h3>8-3. IDを自動生成する方法</h3><p><strong>idの行そのものを削除します。</strong>すると正規化した予定内容から<code>import-...</code>形式のIDが生成されます。<code>"id": ""</code>と書く方法ではありません。項目を削除する際は、前後のカンマも正しい状態にしてください。7章の最小例は自動生成方式です。</p><p>同じ正規化内容なら同じIDになりますが、日付・時刻・件名・場所・メモ等を変えると別IDになるため、新しい予定として追加されます。自動生成は「変更した予定を見つけて上書きする」機能ではありません。</p><h3>8-4. 重複時の結果</h3><table class="two"><thead><tr><th>条件</th><th>結果</th></tr></thead><tbody><tr><td>同じファイル内でidが重複</td><td>全件中止。同じ内容でも不可。</td></tr><tr><td>id省略の同一内容が同じファイル内に複数ある</td><td>同じ自動IDになるため全件中止。必要な別予定ならそれぞれ一意のidを付ける。</td></tr><tr><td>DBに同じid・同じ正規化内容がある</td><td>登録済みとしてスキップ。</td></tr><tr><td>DBに同じid・異なる内容がある</td><td>全件中止。上書きしない。</td></tr><tr><td>内容が同じでもidが異なる</td><td>別予定として追加される。重複登録に注意。</td></tr></tbody></table><p class="warning callout">既存予定を修正したい場合は、予定表の編集機能を使用します。エラー回避のためだけにIDを変えて取り込むと、古い予定を残したまま別予定が増えるため、更新目的では行わないでください。</p><h3>8-5. 旧アプリ変換ツールが付けるID</h3><p>現行ツールは、登録先ユーザーID・開始日・終了日・開始時刻・終了時刻・件名から<code>legacy-v2-...</code>形式のIDを生成します。元の時刻が両方空欄なら、終日00:00〜23:59にしてから計算します。開始だけ空欄なら00:00、終了だけ空欄なら23:59を補い、入力済みの時刻は維持します。片側補完は時間指定として出力され、補完内容が変換レポートに記録されます。この補完は旧アプリ変換ツールの機能であり、手作りの取込JSONには時刻を明示します。行の追加・削除・並べ替えだけではIDは変わりません。同じ6項目が重複した場合は変換を中止し、自動統合や連番付与はしません。</p><p>旧版の行番号方式で取り込んだ予定とはIDが変わります。旧版で登録済みの範囲を再変換して取り込むと、別予定として重複する可能性があります。既存DBのIDを自動移行する処理はなく、未登録分だけを対象にする等、管理者が範囲を確認します。場所・メモ・分類だけを変更した場合のIDは同じですが、同じIDで異なる内容は取込時に拒否されるため、変更は予定表で行います。</p></section>
+<section id="examples"><h2>9. 一括作成の記入例</h2><h3>9-1. 終日・午前・午後・複数日をまとめる</h3><p>以下は4予定の記入例です。<a href="examples/schedules-import-example.json" download="schedules-import-example.json">同じ内容の編集用JSONファイルを保存</a>できます。<strong>そのまま本番に登録せず、ID・ユーザーID・日付・分類・件名等を実際の予定へ書き換えてください。</strong>ファイルだけを渡す場合も、記入例であることを伝えてください。</p><pre data-json="import"><code>{
+  &quot;schedules&quot;: [
+    {
+      &quot;id&quot;: &quot;batch-202701-e001-0001&quot;,
+      &quot;memberId&quot;: &quot;e001&quot;,
+      &quot;date&quot;: &quot;2027-01-12&quot;,
+      &quot;endDate&quot;: &quot;2027-01-12&quot;,
+      &quot;start&quot;: &quot;00:00&quot;,
+      &quot;end&quot;: &quot;23:59&quot;,
+      &quot;timePreset&quot;: &quot;all-day&quot;,
+      &quot;title&quot;: &quot;【記入例】休暇&quot;,
+      &quot;location&quot;: &quot;&quot;,
+      &quot;category&quot;: &quot;休暇&quot;,
+      &quot;memo&quot;: &quot;実際の予定へ書き換えてから取り込んでください。&quot;,
+      &quot;private&quot;: false
+    },
+    {
+      &quot;id&quot;: &quot;batch-202701-t001-0001&quot;,
+      &quot;memberId&quot;: &quot;t001&quot;,
+      &quot;date&quot;: &quot;2027-01-13&quot;,
+      &quot;endDate&quot;: &quot;2027-01-13&quot;,
+      &quot;start&quot;: &quot;09:00&quot;,
+      &quot;end&quot;: &quot;12:00&quot;,
+      &quot;timePreset&quot;: &quot;morning&quot;,
+      &quot;title&quot;: &quot;【記入例】機器利用&quot;,
+      &quot;location&quot;: &quot;試験室&quot;,
+      &quot;category&quot;: &quot;機器利用&quot;,
+      &quot;memo&quot;: &quot;&quot;,
+      &quot;private&quot;: false
+    },
+    {
+      &quot;id&quot;: &quot;batch-202701-e001-0002&quot;,
+      &quot;memberId&quot;: &quot;e001&quot;,
+      &quot;date&quot;: &quot;2027-01-14&quot;,
+      &quot;endDate&quot;: &quot;2027-01-14&quot;,
+      &quot;start&quot;: &quot;13:00&quot;,
+      &quot;end&quot;: &quot;17:00&quot;,
+      &quot;timePreset&quot;: &quot;afternoon&quot;,
+      &quot;title&quot;: &quot;【記入例】所内会議&quot;,
+      &quot;location&quot;: &quot;会議室&quot;,
+      &quot;category&quot;: &quot;所内会議&quot;,
+      &quot;memo&quot;: &quot;&quot;,
+      &quot;private&quot;: false
+    },
+    {
+      &quot;id&quot;: &quot;batch-202701-t001-0002&quot;,
+      &quot;memberId&quot;: &quot;t001&quot;,
+      &quot;date&quot;: &quot;2027-01-18&quot;,
+      &quot;endDate&quot;: &quot;2027-01-20&quot;,
+      &quot;start&quot;: &quot;00:00&quot;,
+      &quot;end&quot;: &quot;23:59&quot;,
+      &quot;timePreset&quot;: &quot;all-day&quot;,
+      &quot;title&quot;: &quot;【記入例】3日間の機器点検&quot;,
+      &quot;location&quot;: &quot;試験室&quot;,
+      &quot;category&quot;: &quot;機器点検&quot;,
+      &quot;memo&quot;: &quot;開始日と終了日を含む3日間の予定です。&quot;,
+      &quot;private&quot;: false
+    }
+  ]
+}</code></pre><p>4件目は2027年1月18日〜20日の両端を含む3日間です。日ごとに別予定を3件作る形式ではなく、1件の複数日予定として保存します。公開試験室の集計では、期間内の各日に同じ開始・終了時刻の枠を適用します。開始日・中日・終了日で違う時刻にしたい場合は、日ごとに予定を分けてください。</p><h3>9-2. 時間指定・改行メモの例</h3><pre data-json="import"><code>{
+  &quot;schedules&quot;: [
+    {
+      &quot;id&quot;: &quot;batch-202701-e001-0003&quot;,
+      &quot;memberId&quot;: &quot;e001&quot;,
+      &quot;date&quot;: &quot;2027-01-15&quot;,
+      &quot;start&quot;: &quot;10:30&quot;,
+      &quot;end&quot;: &quot;11:45&quot;,
+      &quot;timePreset&quot;: &quot;custom&quot;,
+      &quot;title&quot;: &quot;打合せ&quot;,
+      &quot;location&quot;: &quot;会議室&quot;,
+      &quot;category&quot;: &quot;所内会議&quot;,
+      &quot;memo&quot;: &quot;資料「A」を持参\n終了後に記録を共有&quot;,
+      &quot;private&quot;: false
+    }
+  ]
+}</code></pre><p>JSON内の<code>\n</code>は、取り込み後のメモでは改行になります。文字列内の半角二重引用符は<code>\&quot;</code>、バックスラッシュ自体は<code>\\</code>と記載します。</p><h3>9-3. 毎週の予定をまとめて作る場合</h3><p>日付ごとに1予定ずつオブジェクトを追加し、それぞれ異なるIDを付けます。本システムに繰り返し登録の設定はなく、JSONでもrepeat等は指定できません。同じ分類・ユーザーでも、日付とIDを変えてschedules配列に並べることで一括作成できます。</p></section>
+<section id="file"><h2>10. JSONファイルの作成・保存・分割</h2><ol><li>メモ帳、Visual Studio Code、Macのテキストエディット等で<strong>標準テキスト</strong>の新規ファイルを作ります。Word等の書式付き文書は使いません。テキストエディットは「標準テキスト」に切り替えます。</li><li>9章のJSONをコピーするか、添付の記入例を開いて編集します。memberIdとcategoryを現在の一覧に合わせ、日付・時刻・件名を記入します。</li><li>予定を増やす場合は予定のオブジェクトを複製し、ID・日付・対象ユーザー等を書き換えます。予定同士の間にカンマを入れ、最後の予定の後にはカンマを付けません。</li><li>文字コードUTF-8、拡張子.jsonで保存します。例：<code>schedules-202701-01.json</code>。.json.txtやリッチテキスト形式になっていないか確認します。</li><li>少数で内容確認を実施し、成功してから対象件数を増やします。新規登録件数と元ファイルの件数を照合します。</li></ol><table class="two"><thead><tr><th>注意点</th><th>正しい書き方</th></tr></thead><tbody><tr><td>項目名・文字列</td><td>半角の二重引用符で囲む。全角引用符・装飾付き引用符・単一引用符は使わない。</td></tr><tr><td>日付・時刻・ID</td><td>数値ではなく文字列で指定。2027-1-2ではなく2027-01-02、9:00ではなく09:00。</td></tr><tr><td>true／false</td><td>引用符なし。&quot;false&quot;や日本語の「いいえ」は不可。</td></tr><tr><td>コメント・省略記号</td><td>//コメントや...を完成JSONへ残さない。</td></tr><tr><td>改行</td><td>予定の区切りとしての改行は可。文字列中の改行は<code>\n</code>で記載。</td></tr><tr><td>サイズ・件数</td><td>1ファイル1MiB以下・5000予定以下。どちらかを超えたら分割。</td></tr></tbody></table><p>分割するときは、各ファイルを<code>{ "schedules": [ ... ] }</code>という独立した形にし、全ファイルを通じてidを重複させません。ファイルを途中の行で切るだけではJSONが壊れます。ファイル名は自由ですが、処理順を分かる名前にしてください。</p><p>実予定を扱うファイルを、外部のオンラインJSON検証サイトや不特定の生成サービスへ貼り付けないでください。ローカルのエディターまたは本スケジューラの「内容を確認する」で形式と登録内容を確認できます。</p></section>
+<section id="import-qa" class="qa"><h2>11. JSON取込で困ったときのQ＆A</h2><h3>Q1. 「予定IDが不正です」と表示される。</h3><p><b>A.</b> <code>"id": ""</code>、空白・制御文字、120バイト超等が原因です。自動生成する場合はid項目を削除し、手動採番する場合は一意の空でない文字列を設定します。</p>
+<h3>Q2. 「未登録のmemberIdです」と表示される。</h3><p><b>A.</b> 3桁入口IDや氏名ではなく、現在の内部IDを指定します。取込画面の「取込に使うユーザーID・予定種別を確認」を開き、対象ユーザーを先に登録・照合します。</p>
+<h3>Q3. 「未登録の予定種別です」と表示される。</h3><p><b>A.</b> categoryを現在の分類名と完全一致させます。余分な空白や全角・半角も確認します。未登録の分類を自動作成・自動変換はしません。</p>
+<h3>Q4. 終日の予定で時刻エラーが出る。</h3><p><b>A.</b> startを00:00、endを23:59、timePresetをall-dayにします。空文字やall-dayと異なる時刻の組合せは不可です。</p>
+<h3>Q5. 「JSONの形式が不正です」と表示される。</h3><p><b>A.</b> 引用符・括弧・カンマ・文字コードを確認します。コメント、...、末尾カンマ、文字列中の実改行、.json.txt等も確認してください。</p>
+<h3>Q6. 「既存予定と同じIDで内容が異なります」と表示される。</h3><p><b>A.</b> 上書き更新には対応していません。既存予定は画面から編集します。別の予定として追加する意図がある場合だけ新IDを用意し、重複登録に注意します。</p>
+<h3>Q7. ファイル内で予定ID／内容が重複している。</h3><p><b>A.</b> idの重複を除きます。id省略時は同一内容も同じ自動IDになるため、不要な重複を削除します。意図した別予定ならそれぞれ独自IDを付けます。</p>
+<h3>Q8. ファイルの1件だけ不正だったが、他は登録されたか。</h3><p><b>A.</b> 入力検証エラーが1件でもあれば、そのファイル全体の追加は行いません。表示された「○件目」の内容を修正して確認し直します。ただし通信・応答の障害では保存後に応答だけ失敗する場合があるため、Q10も確認します。</p>
+<h3>Q9. 「他の変更がありました」と表示される。</h3><p><b>A.</b> 内容確認後にDBの版が変わっています。状態を確認・再試行し、内容確認からやり直します。</p>
+<h3>Q10. 登録中に通信が切れた。もう一度取り込んでもよいか。</h3><p><b>A.</b> 予定表や履歴で登録結果を確認します。同じID・同じ内容のファイルなら再確認時に登録済みとして判定されます。IDを付け直すと重複し得るため、元ファイルのIDを維持します。保存失敗表示中の未保存変更がある場合は、再読み込みせず担当者へ相談します。</p>
+<h3>Q11. 取込件数は増えたが予定が見えない。</h3><p><b>A.</b> JSONの日付へ移動し、対象ユーザー・グループ・検索条件を確認します。先頭20件のプレビューに出ない予定も取込対象です。</p>
+<h3>Q12. 5000件を超える、または1MiBを超える。</h3><p><b>A.</b> 10章に従って分割します。5000件以内でも日本語メモ等でサイズ上限を超える場合があります。</p></section>
+<section id="holidays"><h2>12. 祝日・公開空き状況・JSONの違い</h2><h3>12-1. 祝日の追加</h3><ol><li>管理者モードで「ユーザー・設定」→「祝日CSVを取込」を開きます。</li><li>画面内の内閣府への案内から公式CSVを保存し、選択します（CP932／UTF-8、最大1MiB・10000件）。</li><li>「内容を確認する」で追加・登録済み・名称相違を確認します。</li><li>「○件を追加する」を押します。既存の日付は削除・上書きせず、未登録日だけ追加します。</li><li>日・週・月表示を確認し、公開Calendarへの配信結果も確認します。</li></ol><p>初期は1955〜2027年の祝日が収録されています。将来年はCSV追加が必要です。確認後15分を超えた場合、ファイルを変えた場合、ほかの管理者が祝日を更新した場合は内容確認をやり直します。</p><h3>12-2. 試験室の空き状況</h3><p>「試験室予約」で外部公開ページを別タブに開きます。公開対象室の「機器利用」「キャンセル待ち」は予約、「機器点検」はメンテナンスとして集計されます。終日の機器利用・キャンセル待ちは午前・午後とも予約済みです。一般職員や公開対象外の予定は表示対象ではありません。</p><p>午前だけ予約なら▼（午後空きあり）、午後だけ予約なら▲（午前空きあり）。土日祝は数字を残し▲▼ーを表示しません。公開は当月を含む3か月です。配信と画面取得に時間差があり、保存直後に同時更新される保証はありません。公開JSON送信済みと実際の公開画面を分けて確認します。</p><table class="two"><thead><tr><th>ファイルの種類</th><th>内容・使い道</th></tr></thead><tbody><tr><td>予定取込JSON（本書7〜10章）</td><td>内部ID・件名・日時・分類等。管理者画面から予定を追加。非公開として保管。</td></tr><tr><td>日次バックアップJSON</td><td>当日以降に終了する予定とマスター・認証情報等。障害復旧用で、機密情報を含む。画面で取り込んでも予定だけの追加。</td></tr><tr><td>内部祝日JSON</td><td>CSVから生成される内部の祝日保存ファイル。予定JSON取込へ渡さない。</td></tr><tr><td>公開空き状況JSON</td><td>試験室の予約状態のみ。当月から3か月。件名・メモ等を含めない。予定の詳細復元には使えない。</td></tr><tr><td>公開祝日JSON</td><td>日付・祝日名・収録年等。Tamanegiが公開カレンダー描画に使用。予定取込用ではない。</td></tr></tbody></table><p>バックアップJSON全体からのDB復元はサーバー管理者の作業です。ユーザー・分類・認証情報を作り直す操作と、予定取込を混同しないでください。</p></section>
+<section id="trouble"><h2>13. 保存・接続で困ったとき</h2><table class="two"><thead><tr><th>表示・事象</th><th>対応</th></tr></thead><tbody><tr><td>● 共有済み</td><td>現在の画面変更が共有保存された状態。</td></tr><tr><td>○ 保存中</td><td>通信完了を待ちます。連打・再読み込みを避けます。</td></tr><tr><td>△ 保存失敗／再試行</td><td>未保存変更を画面内に保持しています。閉じたり再読み込みしたりせず「再試行」。解決しなければ管理者へ連絡。</td></tr><tr><td>公開JSON再送待ち</td><td>内部予定の保存と公開配信は別処理です。内部保存済みを確認し、配信状況は管理者へ相談。</td></tr><tr><td>内部サーバーへ接続できない／Forbidden</td><td>正規の社内入口から開いたか確認し、管理者へ連絡。URL中のtokenをそのまま送らない。</td></tr><tr><td>セッションを確認できません</td><td>未保存内容を確認・保全し、管理者の指示を受けます。Cookie・CSRF・セッション設定の調査は管理者が実施。</td></tr></tbody></table><p>他端末の変更が常に自動表示される仕組みではありません。再読み込みで共有状態を取り直せますが、<strong>未保存変更がないことを先に確認</strong>してください。問合せ時は発生時刻、操作内容、表示されたエラー、取込なら何件目かを伝え、パスワード・token・Cookieや実予定のファイルを不用意に共有しません。</p><p>誤取込時は追加操作を止め、管理者が履歴の取消可否や登録内容を確認します。日次バックアップは最新1世代・未来予定中心であり、何でも戻せる履歴ではありません。大量取込前の完全DB退避が重要です。</p></section>
+<section id="glossary"><h2>14. 用語集・関連資料</h2><table class="glossary-table"><thead><tr><th>用語</th><th>解説</th></tr></thead><tbody><tr><td>JSON</td><td>項目名と値を組にしてデータを記載する文字形式。</td></tr><tr><td>オブジェクト／配列</td><td>1予定の項目をまとめる{ }／複数予定を並べる[ ]。</td></tr><tr><td>ID</td><td>対象を区別するための識別文字列。</td></tr><tr><td>UTF-8</td><td>日本語を含む文字をファイルに保存するための文字コード。</td></tr><tr><td>バイト／MiB</td><td>ファイル量の単位／1,048,576バイトを表す単位。</td></tr><tr><td>プリセット</td><td>あらかじめ用意された設定の組。終日・午前・午後等。</td></tr><tr><td>DB・SQLite</td><td>予定等を整理して保存する仕組み・本システムで使うファイル型DB。</td></tr><tr><td>プレビュー</td><td>登録前に結果や内容を確かめる表示。</td></tr><tr><td>スキップ</td><td>登録済み等の理由で、同じ予定を追加しない処理。</td></tr><tr><td>バックアップ</td><td>破損・操作誤りに備えて保存しておく複製。</td></tr><tr><td>Origin／Tamanegi</td><td>内部スケジューラのサーバー／公開カレンダーのサーバー。</td></tr></tbody></table><p>関連資料：<a href="KPTC_Scheduler_JSON予定取込.md">JSON予定取込の詳細</a>、<a href="KPTC_既存データJSON変換ツール_使い方.md">旧アプリ変換ツールの使い方</a>、<a href="KPTC_Scheduler_内部ID体系.md">内部ID体系</a>、<a href="KPTC_Scheduler_Docker構築手順書.html">全体構築手順書</a>。</p></section>
+<section id="changes"><h2>15. 変更履歴</h2><table class="history-table"><thead><tr><th>日付</th><th>変更内容</th></tr></thead><tbody><tr><td>2026-12-13</td><td>現行スケジューラの操作、終日初期設定、JSON一括作成・ID・取込エラーと編集用記入例をまとめて新規作成。旧アプリ変換の6項目ID方式・空欄時刻補完と旧方式からの再取込注意を記載。</td></tr></tbody></table></section></article></main><footer>KPTC Scheduler — 取扱説明書 1.0</footer></body></html>
+

@@ -1,0 +1,60 @@
+{
+  "schedules": [
+    {
+      "id": "batch-202701-e001-0001",
+      "memberId": "e001",
+      "date": "2027-01-12",
+      "endDate": "2027-01-12",
+      "start": "00:00",
+      "end": "23:59",
+      "timePreset": "all-day",
+      "title": "【記入例】休暇",
+      "location": "",
+      "category": "休暇",
+      "memo": "実際の予定へ書き換えてから取り込んでください。",
+      "private": false
+    },
+    {
+      "id": "batch-202701-t001-0001",
+      "memberId": "t001",
+      "date": "2027-01-13",
+      "endDate": "2027-01-13",
+      "start": "09:00",
+      "end": "12:00",
+      "timePreset": "morning",
+      "title": "【記入例】機器利用",
+      "location": "試験室",
+      "category": "機器利用",
+      "memo": "",
+      "private": false
+    },
+    {
+      "id": "batch-202701-e001-0002",
+      "memberId": "e001",
+      "date": "2027-01-14",
+      "endDate": "2027-01-14",
+      "start": "13:00",
+      "end": "17:00",
+      "timePreset": "afternoon",
+      "title": "【記入例】所内会議",
+      "location": "会議室",
+      "category": "所内会議",
+      "memo": "",
+      "private": false
+    },
+    {
+      "id": "batch-202701-t001-0002",
+      "memberId": "t001",
+      "date": "2027-01-18",
+      "endDate": "2027-01-20",
+      "start": "00:00",
+      "end": "23:59",
+      "timePreset": "all-day",
+      "title": "【記入例】3日間の機器点検",
+      "location": "試験室",
+      "category": "機器点検",
+      "memo": "開始日と終了日を含む3日間の予定です。",
+      "private": false
+    }
+  ]
+}

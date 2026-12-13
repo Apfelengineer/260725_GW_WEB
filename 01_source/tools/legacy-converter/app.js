@@ -61,10 +61,10 @@
       const options={memoMode:$("memo-mode").value,zeroAsSingle:$("zero-duration").checked,...(reference?{knownMembers:reference.members.map(m=>m.id)}:{})};
       const result=C.convert(files,members,options);
       if(!reference)result.warnings.unshift("参照JSON未指定：登録先ユーザーの存在は未照合です。KPTC取込時に確認してください。");
-      const duplicateContent=new Map();let candidates=0;
-      for(const item of result.schedules){const {id,...rest}=item,key=JSON.stringify(rest);if(duplicateContent.has(key)){candidates++;result.warnings.push(`同一内容候補：${item.memberId} ${item.date} ${item.title}（自動削除なし）`);}else duplicateContent.set(key,id);}
+
+
       const jsons=result.errors.length?[]:C.chunks(result.schedules);
-      const report=["KPTC 既存スケジューラ変換レポート",`作成日時：${new Date().toISOString()}`,`結果：${result.errors.length?"エラーのためJSON出力なし":"成功"}`,`予定：${result.schedules.length}件／JSON：${jsons.length}ファイル／同一内容候補：${candidates}件`,"",`メモ区切り：${options.memoMode}`,`期間00を単日：${options.zeroAsSingle}`,"ユーザー対応：",...Object.entries(members).map(([from,to])=>`${from} → ${to}`),"予定種別の自動変換結果：",...result.categoryConversions.map(rule=>`${rule.from||"（空欄）"} → ${rule.to}：${rule.count}件`),"", "入力ファイルSHA-256（同じ元データか確認するための値）：",...files.map(file=>`${file.path}  ${hashBytes(file.bytes)}`),"", "変換元：",...result.sources.map(s=>`${s.source} → ${s.memberId}：${s.count}件`),"", "エラー：",...result.errors,"", "警告：",...result.warnings,"", "対象外ファイル：",...result.ignored].join("\n");
+      const report=["KPTC 既存スケジューラ変換レポート",`作成日時：${new Date().toISOString()}`,`結果：${result.errors.length?"エラーのためJSON出力なし":"成功"}`,`予定：${result.schedules.length}件／JSON：${jsons.length}ファイル`,"","予定ID方式：legacy-v2（登録先ユーザー・開始日・終了日・開始時刻・終了時刻・件名）","空欄補完：開始00:00／終了23:59（入力済み時刻を維持、両方空欄は終日）",`メモ区切り：${options.memoMode}`,`期間00を単日：${options.zeroAsSingle}`,"ユーザー対応：",...Object.entries(members).map(([from,to])=>`${from} → ${to}`),"予定種別の自動変換結果：",...result.categoryConversions.map(rule=>`${rule.from||"（空欄）"} → ${rule.to}：${rule.count}件`),"", "入力ファイルSHA-256（同じ元データか確認するための値）：",...files.map(file=>`${file.path}  ${hashBytes(file.bytes)}`),"", "変換元：",...result.sources.map(s=>`${s.source} → ${s.memberId}：${s.count}件`),"", "エラー：",...result.errors,"", "警告：",...result.warnings,"", "対象外ファイル：",...result.ignored].join("\n");
       $("results").hidden=false;$("summary").textContent=result.errors.length?`エラー${result.errors.length}件。予定JSONは出力していません。レポートを確認してください。`:`変換完了：${result.schedules.length}件／JSON ${jsons.length}ファイル。先頭20件を表示しています。`;
       $("summary").className=result.errors.length?"error":"success";
       $("downloads").append(button("確認レポートを保存",()=>download("kptc-conversion-report.txt",report,"text/plain;charset=utf-8")));
