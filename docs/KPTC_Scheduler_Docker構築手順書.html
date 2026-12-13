@@ -95,7 +95,7 @@
 </head>
 <body><header><span class="tag">Ubuntu 24.04 / Origin・Tamanegi / Docker Compose</span><h1>KPTC Scheduler<br>構築手順書</h1>
 <p>内部スケジューラをOrigin、公開カレンダーをTamanegiへ配置し、Webブラウザで利用開始するまでの手順です。環境設定、SFTP連携、更新、バックアップと復旧を説明します。</p>
-<p>文書版1.3 ／ 更新日：2026年11月28日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
+<p>文書版1.4 ／ 更新日：2026年12月13日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
 <h3>1-1. 論理構成</h3>
 <div class="architecture" role="img" aria-label="Originの非公開領域と公開用出力を分け、公開JSONだけを別サーバーTamanegiへ送る構成">
 <div class="flow-box"><b>既存社内システム → Origin：Scheduler</b>社内システムが発行するtokenで予定表を開きます。予定・ユーザー・試験室・祝日を管理します。</div>
@@ -266,7 +266,7 @@ sudo docker compose -f compose.origin-split.yaml up -d
 sudo docker compose -f compose.origin-split.yaml ps</code></pre>
 <p>初期DB作成前は配信エラーが出る場合があるため8章で初回生成・配信を確認します。Scheduler単独試験は10-1-Aを参照。CalendarのhealthyはWeb稼働だけの確認です。更新・切替で<code>down -v</code>やVolume一括削除を実行しません。</p></section>
 <section id="proxy"><h2>7. 外部リバースプロキシへの注意</h2>
-<table><thead><tr><th>ブラウザURL</th><th>中継先</th><th>制御</th></tr></thead><tbody><tr><td>/Scheduler/</td><td>http://Origin内部IP:8080/</td><td>社内の許可IPだけ</td></tr><tr><td>/Calendar/</td><td>http://Tamanegi内部IP:8081/</td><td>一般公開</td></tr></tbody></table><ul><li>接頭辞を取り除いて各コンテナの/へ中継。末尾スラッシュへ転送してもtokenを保持。</li><li>SchedulerはGET・POST、Cookie・X-CSRF-Tokenを保持。APIキャッシュ禁止。POST上限は最低2MB。</li><li>公開2パス<code>/Calendar/data/public-availability.json</code>と<code>/Calendar/data/public-holidays.json</code>を各/data/へ転送。両JSON・index.htmlをキャッシュしない。</li><li>CalendarをPHP・WordPressへフォールバックさせない。.php、隠しファイル、任意dataファイルは404、一覧禁止。</li><li>Host・X-Forwarded-For・X-Forwarded-Protoを適切に保持。HTTPS時はX-Forwarded-Proto: https。</li><li>iframeの他ドメイン埋込は標準CSPが拒否。必要な親だけ管理者が追加。</li></ul><p>SFTPはHTTP APIではありません。OriginからTamanegiの専用SSH受付への接続・応答を別途許可し、TamanegiからOriginへの新規接続を禁止。既存管理者のSSHアクセスを維持します。</p></section>
+<table><thead><tr><th>ブラウザURL</th><th>中継先</th><th>制御</th></tr></thead><tbody><tr><td>/Scheduler/</td><td>http://Origin内部IP:8080/</td><td>社内の許可IPだけ</td></tr><tr><td>/Calendar/</td><td>http://Tamanegi内部IP:8081/</td><td>一般公開</td></tr></tbody></table><ul><li>接頭辞を取り除いて各コンテナの/へ中継。末尾スラッシュへ転送してもtokenを保持。</li><li>SchedulerはGET・POST、Cookie・X-CSRF-Tokenを保持。APIキャッシュ禁止。POST上限は最低2MB。JSON取得も認証済みPOSTです。応答のContent-Type・Content-Disposition・Cache-Controlを保持し、最大16MiBのバックアップ応答を切り詰めたり公開キャッシュへ保存したりしません。</li><li>公開2パス<code>/Calendar/data/public-availability.json</code>と<code>/Calendar/data/public-holidays.json</code>を各/data/へ転送。両JSON・index.htmlをキャッシュしない。</li><li>CalendarをPHP・WordPressへフォールバックさせない。.php、隠しファイル、任意dataファイルは404、一覧禁止。</li><li>Host・X-Forwarded-For・X-Forwarded-Protoを適切に保持。HTTPS時はX-Forwarded-Proto: https。</li><li>iframeの他ドメイン埋込は標準CSPが拒否。必要な親だけ管理者が追加。</li></ul><p>SFTPはHTTP APIではありません。OriginからTamanegiの専用SSH受付への接続・応答を別途許可し、TamanegiからOriginへの新規接続を禁止。既存管理者のSSHアクセスを維持します。</p></section>
       <section id="initial">
         <h2>8. 初期設定と動作確認</h2>
         <h3>8-1. SQLiteの作成と管理者パスワード</h3>
@@ -372,7 +372,14 @@ sudo docker image tag kptc-calendar:latest kptc-calendar:rollback-YYYYMMDD-HHMM
 sudo docker compose -f compose.tamanegi.yaml build --pull
 sudo docker compose -f compose.tamanegi.yaml up -d --force-recreate
 sudo docker compose -f compose.tamanegi.yaml ps</code></pre>
-<p>YYYYMMDD-HHMMを作業日時に置換。新規構築で存在しないイメージをtagしません。PHP・Python・OpenSSH・Nginxはbuild --pullで更新確認し、restartだけで更新済みと判断しません。異常時は次へ進まないでください。</p>        <h3>10-2. 更新前のSQLite退避</h3>
+<p>YYYYMMDD-HHMMを作業日時に置換。新規構築で存在しないイメージをtagしません。PHP・Python・OpenSSH・Nginxはbuild --pullで更新確認し、restartだけで更新済みと判断しません。異常時は次へ進まないでください。</p>
+<h4 id="update-admin-downloads">10-1-D. 個人表示・JSONダウンロード・履歴ID表示の更新確認</h4>
+<p>これらの変更だけを反映する場合は、10-2で完全なDBを退避してから10-1-Aで<strong>OriginのSchedulerだけ</strong>を再ビルド・再作成します。既存のenv・Volume・管理者パスワードを保持します。今回の機能のための追加envやTamanegiの再構築は不要です。公開JSONの構造・SFTP転送先・静的Calendarの描画方式は変わりません。</p>
+<p>新しいAPIと画面、および<code>audit-log.php</code>・<code>admin-download.php</code>を同じ版で配布します。Dockerではビルド済みの<code>02_release/origin/Scheduler/</code>を使用します。PHPだけ、またはJavaScriptだけを部分更新しないでください。構築時の画面ビルドは不要です。</p>
+<p>更新後の初回DB読込で、操作履歴へ<code>portal_user_id</code>列を追加し、旧氏名「小山主研」でIDが未設定の履歴だけに整理用ID <code>999</code>を一度割り当てます。元の内部ID・氏名・操作内容・日時・予定は維持します。以後は入口tokenから得た3桁IDを記録し、<code>007</code>の先頭ゼロも保持します。e／tの内部IDとは別で、過去の実操作者を推測する移行ではありません。</p>
+<ol><li>古いタブを閉じて社内入口から入り直し、日・週・月の「表示ユーザー」で個人／全員へ切り替えます。個人表示で新規予定のユーザー初期値が連動すること、左下に内部主体の氏名を表示しないことを確認します。</li><li>管理者モードで「ユーザー・設定」→「JSONをダウンロード」を開き、3種類の作成日時・対象範囲・配信状態を確認します。</li><li>非公開の保存先へ3種類を取得し、一般モードへ戻すと取得操作ができないことを確認します。取得したJSONには実データが含まれるため、GitHubや公開フォルダへ置きません。</li><li>「操作履歴」で今回のダウンロード要求が入口の3桁IDで表示され、指定の旧履歴は999、システム処理は「システム」となることを確認します。特定できない他の旧履歴は「不明（旧履歴）」のままです。</li><li>予定を保存・再読込し、共有保存・管理者切替に問題がないことを確認します。確認用予定を作る場合は利用者と調整してください。</li></ol>
+<p>ダウンロードは保存済みファイルの取得であり、新しいバックアップの作成やTamanegiからの読戻しではありません。再送待ちの公開データはTamanegiと一致しない場合があります。未作成のバックアップを必要とする場合は10-6を確認します。詳細は<a href="KPTC_Scheduler_取扱説明書.html#admin">取扱説明書5章</a>を参照してください。</p>
+        <h3>10-2. 更新前のSQLite退避</h3>
         <p><strong>10-1の更新操作より先に、利用者の操作を止めて実行してください。</strong> 標準構成は<code>kptc-scheduler-data</code>を<code>/var/lib/kptc-scheduler</code>へ接続します。次で確認し、異なる場合は新しいComposeが既存DBを引き継ぐよう、管理者が先に調整します。別Volumeを作って空DBのまま進めないでください。</p>
         <pre><code>cd /opt/kptc/260725_GW_WEB
 sudo docker inspect kptc-scheduler --format '{{range .Mounts}}{{println .Name "-&gt;" .Destination}}{{end}}'</code></pre>
@@ -489,6 +496,7 @@ pnpm run test:backup
 pnpm run test:import
 pnpm run test:ids
 pnpm run test:holidays
+pnpm run test:admin
 pnpm run test:delivery
 pnpm run test:converter
 cd ..
@@ -515,7 +523,7 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
         <p>以後も管理担当者がログとバックアップJSON内の<code>payload.createdAt</code>を確認し、最新の予定が保存されていることを点検します。秘密情報を含むJSON全体をチャットや公開監視へ貼らないでください。失敗時は非0終了で直前の正常ファイルを残しますが、障害メール通知や別媒体への複製はありません。</p>
         <p>バックアップにはユーザー・試験室・種別・アカウント・管理者パスワードのハッシュ・採番情報も含みます。終了済みの過去予定・操作履歴・内部祝日JSON・env・共通鍵・画像は含みません。日次JSONはDBの過去予定を削除せず、最新版1世代だけです。誤削除が翌日の正常データとして保存された場合や、同じサーバー全体が故障した場合への対策は別途必要です。復元は10-3節、更新前の完全DB退避は10-2節と区別します。</p>
 </section>
-<section id="browser-ready"><h2>11. ブラウザで利用するまでの確認</h2><ul class="checklist"><li>不正token／未許可IPからのScheduler拒否、有効な社内入口からの入場。</li><li>予定の追加・編集・移動確認・コピー貼付・場所・期間・再読込後の保持。</li><li>管理者切替後の保存、無操作save-deltaループなし。</li><li>祝日CSVの確認・追加とOrigin側の保存、TamanegiへのSFTP配信を別々に確認。</li><li>両JSONのHTTP 200、収録年・祝日の色・土日祝の記号非表示・月の営業日判定。</li><li>配信停止時も内部保存は成功。公開側の初回失敗は空き表示せず、再取得失敗は古い正常表示と注意を維持。</li><li>CalendarにPHP・DB・秘密鍵なし、任意dataパスは404。</li><li>日次JSONに含まれない祝日・env・鍵の別途保全と復旧責任を確認。</li></ul><p>通常の配信確認は30秒、画面再取得は60秒。PCでのテストは本番のSSH認証・ファイアウォール・端末受入試験を代替しません。</p></section>
+<section id="browser-ready"><h2>11. ブラウザで利用するまでの確認</h2><ul class="checklist"><li>不正token／未許可IPからのScheduler拒否、有効な社内入口からの入場。</li><li>予定の追加・編集・移動確認・コピー貼付・場所・期間・再読込後の保持。</li><li>日・週・月の個人表示と新規予定の初期ユーザー連動。</li><li>管理者切替後の保存、無操作save-deltaループなし。</li><li>管理者だけが保存済み3JSONを取得でき、操作履歴が入口の3桁ID・指定旧履歴999で表示される。</li><li>祝日CSVの確認・追加とOrigin側の保存、TamanegiへのSFTP配信を別々に確認。</li><li>両JSONのHTTP 200、収録年・祝日の色・土日祝の記号非表示・月の営業日判定。</li><li>配信停止時も内部保存は成功。公開側の初回失敗は空き表示せず、再取得失敗は古い正常表示と注意を維持。</li><li>CalendarにPHP・DB・秘密鍵なし、任意dataパスは404。</li><li>日次JSONに含まれない祝日・env・鍵の別途保全と復旧責任を確認。</li></ul><p>通常の配信確認は30秒、画面再取得は60秒。PCでのテストは本番のSSH認証・ファイアウォール・端末受入試験を代替しません。</p></section>
       <section id="trouble" class="qa">
 <h2>12. 困ったときのQ＆A</h2>
 <h3>Q1. Dockerの構築でsqlite3のエラーが出る。</h3>
@@ -554,6 +562,10 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
 <p><strong>A.</strong> DBパス・Volumeが更新前と同じかを確認します。元のデータを削除せず、10-2の退避情報を参照してください。復旧が必要なら10-3を使い、空のDBで運用を再開しません。</p>
 <h3>Q18. JSON取込でDB全体が復元されない。</h3>
 <p><strong>A.</strong> 画面の取込は現在のDBへ予定だけを追加します。名簿・認証設定・管理者パスワードの復元やDB置換ではありません。障害からのDB復旧には10-3のCLIを使用します。</p>
+<h3>Q19. JSONのダウンロードができない、またはバックアップが最新の操作を含まない。</h3>
+<p><strong>A.</strong> 管理者モードであることを確認します。未作成・読込不可・形式不正・整合性不一致・容量超過のファイルは取得できません。画面の情報を更新し、実際の保存先とPHP実行利用者の読取り権限、生成ログを管理者が確認します。上限はバックアップ16MiB、空き状況128KiB、公開祝日1MiBです。バックアップは通常22時に保存した最新版を取得するため、直後の操作は含みません。新規作成が必要な場合だけ10-6を実施し、取得制限を無効化したり公開領域へDBをコピーしたりしません。</p>
+<h3>Q20. 操作履歴の999や007は、ユーザー管理のe001等と異なる。</h3>
+<p><strong>A.</strong> 3桁IDは社内入口tokenの操作者ID、e／tのIDは予定の登録先を示す内部IDです。999は指定された旧「小山主研」履歴への整理用割当でもあり、過去の本人確認を示しません。表示ユーザーを変えても操作者IDは変わりません。新しい操作のIDが想定外なら入口へ戻って入力・受渡しを確認し、秘密のtoken値は公開しないでください。</p>
 </section>      <section id="glossary">
         <h2>13. 用語集</h2>
         <table class="glossary-table"><colgroup><col><col></colgroup><thead><tr><th>用語</th><th>解説</th></tr></thead><tbody>
@@ -611,5 +623,6 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
           <tr><td>2026-11-06</td><td>公開Calendarを静的化。local配信からTamanegiへのSFTP配信へ段階移行する構成・権限・監視・手順を追加。</td></tr>
           <tr><td>2026-11-09</td><td>スケジューラ単独更新、後日のCalendar追加、内部ID移行とDBを含む復旧手順を追加。</td></tr>
           <tr><td>2026-11-28</td><td>別サーバー構成、祝日JSON連携、公開用配布物、両ホストの構築・更新・保全手順を反映。</td></tr>
+          <tr><td>2026-12-13</td><td>個人表示・管理者JSON取得・3桁履歴ID移行の更新確認とQ＆Aを追加。Originのみの更新範囲、公開先への影響、取得時の保管・中継条件を明記。</td></tr>
         </tbody></table>
-      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.3 ／ 2026年11月28日</p></footer></body></html>
+      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.4 ／ 2026年12月13日</p></footer></body></html>
