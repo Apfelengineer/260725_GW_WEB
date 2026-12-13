@@ -59,7 +59,7 @@ test("管理者JSON取得と3桁ID履歴を提供し、公開Calendarへ内部�
     readFile(new URL("scripts/copy-distribution-files.mjs",root),"utf8"),
     readFile(new URL("docker/origin/Scheduler/apache-security.conf",repositoryRoot),"utf8"),
   ]);
-  assert.match(page,/JSONをダウンロード/); assert.match(page,/JsonDownloadsModal/);
+  assert.match(page,/バックアップファイル取得/); assert.match(page,/JsonDownloadsModal/);
   assert.match(page,/バックアップ16MiB/); assert.match(page,/entry.actorLabel/); assert.doesNotMatch(page,/entry.actorName/);
   const route = api.slice(api.indexOf("if ($action === 'download-info'"),api.indexOf("if ($action === 'admin-mode-enter'"));
   assert.match(route,/require_post\(\)/); assert.match(route,/require_admin\(\)/);
@@ -227,7 +227,7 @@ test("Schedulerの祝日CSV取込と公開CalendarのJSON読込を分離する",
     readFile(new URL("origin/shared/public/holidays-initial.json",root),"utf8"),
     readFile(new URL("docs/KPTC_Scheduler_Docker構築手順書.html",repositoryRoot),"utf8"),
   ]);
-  assert.match(page,/祝日CSVを取込/);
+  assert.match(page,/祝日登録（CSV）/);
   assert.match(page,/setHolidayData\(payload.holidays\)/);
   assert.match(page,/function HolidayImportModal/);
   assert.doesNotMatch(page,/japaneseHolidays/);
@@ -405,7 +405,7 @@ test("JSON予定取込を管理者専用で提供し、確認と一括登録を�
     readFile(new URL("origin/shared/public/api.php", root), "utf8"),
     readFile(new URL("origin/shared/app/lib/group-watcher-api.ts", root), "utf8"),
   ]);
-  assert.match(page, /canManageUsers && <button[^\n]+JSONから予定を取込/);
+  assert.match(page, /canManageUsers && <button[^\n]+予定登録（JSON）/);
   assert.match(page, /内容を確認する/);
   assert.match(page, /importSchedules\(file, "apply", preview.version/);
   assert.match(api, /\$action === 'import-schedules'/);
