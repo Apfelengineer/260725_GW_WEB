@@ -95,7 +95,7 @@
 </head>
 <body><header><span class="tag">Ubuntu 24.04 / Origin・Tamanegi / Docker Compose</span><h1>KPTC Scheduler<br>構築手順書</h1>
 <p>内部スケジューラをOrigin、公開カレンダーをTamanegiへ配置し、Webブラウザで利用開始するまでの手順です。環境設定、SFTP連携、更新、バックアップと復旧を説明します。</p>
-<p>文書版1.4 ／ 更新日：2026年12月13日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
+<p>文書版1.5 ／ 更新日：2026年12月23日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
 <h3>1-1. 論理構成</h3>
 <div class="architecture" role="img" aria-label="Originの非公開領域と公開用出力を分け、公開JSONだけを別サーバーTamanegiへ送る構成">
 <div class="flow-box"><b>既存社内システム → Origin：Scheduler</b>社内システムが発行するtokenで予定表を開きます。予定・ユーザー・試験室・祝日を管理します。</div>
@@ -526,6 +526,7 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
 <section id="browser-ready"><h2>11. ブラウザで利用するまでの確認</h2><ul class="checklist"><li>不正token／未許可IPからのScheduler拒否、有効な社内入口からの入場。</li><li>予定の追加・編集・移動確認・コピー貼付・場所・期間・再読込後の保持。</li><li>日・週・月の個人表示と新規予定の初期ユーザー連動。</li><li>管理者切替後の保存、無操作save-deltaループなし。</li><li>管理者だけが保存済み3JSONを取得でき、操作履歴が入口の3桁ID・指定旧履歴999で表示される。</li><li>祝日CSVの確認・追加とOrigin側の保存、TamanegiへのSFTP配信を別々に確認。</li><li>両JSONのHTTP 200、収録年・祝日の色・土日祝の記号非表示・月の営業日判定。</li><li>配信停止時も内部保存は成功。公開側の初回失敗は空き表示せず、再取得失敗は古い正常表示と注意を維持。</li><li>CalendarにPHP・DB・秘密鍵なし、任意dataパスは404。</li><li>日次JSONに含まれない祝日・env・鍵の別途保全と復旧責任を確認。</li></ul><p>通常の配信確認は30秒、画面再取得は60秒。PCでのテストは本番のSSH認証・ファイアウォール・端末受入試験を代替しません。</p></section>
       <section id="trouble" class="qa">
 <h2>12. 困ったときのQ＆A</h2>
+<p>エラーが出た工程を確認し、該当するQから原因と対処を調べます。JSON生成が成功してもTamanegiへ届かない場合は、<a href="#sftp-transfer-trouble">Q11のSFTP切り分け手順</a>へ進んでください。原因を特定せずにDB・受信フォルダを削除したり、再構築を繰り返したりしません。</p>
 <h3>Q1. Dockerの構築でsqlite3のエラーが出る。</h3>
 <p><strong>A.</strong> 使用するDockerfileと基本イメージの組合せを確認します。SchedulerはPHP 8.4の基本イメージにあるsqlite3を使用し、構築時にsqlite3とpdo_sqliteの有効性を検査します。旧定義を使用している場合は、配布物と定義を同じ版にそろえて再ビルドしてください。</p>
 <h3>Q2. 外部リバースプロキシからOriginへ接続できない。</h3>
@@ -546,8 +547,77 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
 <p><strong>A.</strong> 管理者モード、公式2列CSV、CP932／UTF-8、1MiB・10000件の上限、日付・重複行を確認します。確認後にCSVを変えた場合、他の管理者が追加した場合、15分を過ぎた場合は内容確認をやり直します。同じ日付で名称だけ異なるものは上書きしません。</p>
 <h3>Q10. CSV登録に成功したのに公開画面が変わらない。</h3>
 <p><strong>A.</strong> 内部保存・公開JSON生成・SFTP配信・ブラウザ取得を分けて調べます。内部監視のholidayPending・holidayRevision、生成日時、配信ログ、公開URLを確認します。標準は生成5分周期、配信確認30秒周期、画面取得60秒周期です。生成完了のqueued:trueだけでは公開完了ではありません。</p>
-<h3>Q11. SFTP転送が失敗する。</h3>
-<p><strong>A.</strong> SFTPのホスト・ポート・通信許可、専用公開鍵、ホスト鍵、保存先権限を確認します。Originの秘密鍵はUID1000が読める600、chroot親はroot所有、dataだけ転送利用者所有です。ホスト鍵不一致を検証無効化で回避しないでください。</p>
+<h3 id="sftp-transfer-trouble">Q11. JSON生成はok:trueなのに「SFTP転送に失敗しました」となり、Tamanegiへ届かない。</h3>
+<p><strong>A.</strong> JSONの生成とサーバー間転送は別の処理です。<code>publish-availability-cli.php</code>の外側の<code>ok:true, queued:true</code>はOriginで公開2JSONの生成に成功したことを示し、Tamanegiへの到着を示しません。<code>delivery.ok:false</code>の場合は配信担当<code>kptc-publisher</code>側を調べます。この共通メッセージだけでは接続・認証・保存先権限のどれが原因かを特定できません。以下を順番に確認してください。</p>
+<h4>① 表示内容を読み分ける</h4>
+<p>報告例（2026年12月22日）：生成版<code>sourceVersion:7996</code>、<code>delivery.pending:true</code>、<code>stale:true</code>、<code>holidayPending:true</code>、<code>lastSuccessAt:null</code>、<code>consecutiveFailures:74</code>、<code>delivery.sourceVersion:0</code>。</p>
+<table class="config-table"><thead><tr><th>項目</th><th>読み方</th></tr></thead><tbody>
+<tr><td>外側のok・queued・sourceVersion</td><td>Origin上での生成結果と予定データの版番号。送信は別の配信担当が実行。</td></tr>
+<tr><td>delivery.lastSuccessAt:null／sourceVersion:0</td><td>現在の配信状態ファイルに成功日時・成功版の記録がない状態。予定DBが消えたことや、予定が0件であることを示す値ではない。</td></tr>
+<tr><td>consecutiveFailures:74</td><td>配信処理が連続74回失敗した記録。原因の種類や失敗した工程はこの値だけでは不明。</td></tr>
+<tr><td>pending／holidayPending／stale</td><td>最新の空き状況・祝日の配信完了を確認できず、有効な成功時刻も確認できない状態。祝日JSONの内容が壊れていると断定する値ではない。</td></tr>
+<tr><td>lastAttemptAt</td><td>表示時点で記録されている配信試行日時。例の06:20:15+00:00は日本時間15:20:15で、生成日時15:20:41+09:00より前。今回の生成後の転送結果とは限らない。</td></tr>
+</tbody></table>
+<p><code>delivery.py</code>はSFTPの終了コードが失敗の場合に、接続先が返した詳細文字列をそのままWebへ出さず、共通メッセージを記録します。外側の成功表示だけで作業完了とせず、次の接続試験で詳細を確認します。SFTPはSSHを利用するファイル転送方式で、通常22番を使用し、ブラウザのHTTP／HTTPSとは別の通信です。</p>
+<h4>② Originで、配信コンテナから接続だけを試す</h4>
+<p>以下は<strong>Originサーバーの端末</strong>で実行します。<code>kptc-scheduler</code>ではなく<code>kptc-publisher</code>を使います。標準コンテナの実行利用者はUID1000です。<code>--user root</code>や<code>--user www-data</code>へ変更すると通常配信と条件が異なるため指定しません。秘密鍵はコンテナ内の<code>/run/kptc-sftp/</code>、ホスト側では<code>/etc/kptc/sftp/</code>です。</p>
+<p>このコマンドは接続とフォルダ一覧の確認だけであり、公開JSONの送信・削除・置換は行いません。保存先を標準の<code>/data</code>から変えている場合は、末尾の<code>ls -ld /data</code>も設定した隔離内パスへ変更してください。実行環境の接続先・鍵・known_hostsを使い、ホスト鍵の確認を有効にしたまま調べます。</p>
+<pre data-kind="shell"><code>sudo docker exec -i kptc-publisher sh &lt;&lt;'SH'
+sftp -v -F /dev/null -b - \
+  -i "${KPTC_AVAILABILITY_SFTP_KEY:-/run/kptc-sftp/id_ed25519}" \
+  -P "${KPTC_AVAILABILITY_SFTP_PORT:-22}" \
+  -o BatchMode=yes \
+  -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=yes \
+  -o "UserKnownHostsFile=${KPTC_AVAILABILITY_SFTP_KNOWN_HOSTS:-/run/kptc-sftp/known_hosts}" \
+  -o ForwardAgent=no \
+  -o ClearAllForwardings=yes \
+  -o PasswordAuthentication=no \
+  -o KbdInteractiveAuthentication=no \
+  -o ConnectTimeout=10 \
+  -o ConnectionAttempts=1 \
+  -o ServerAliveInterval=5 \
+  -o ServerAliveCountMax=2 \
+  "${KPTC_AVAILABILITY_SFTP_USER:-kptc-upload}@${KPTC_AVAILABILITY_SFTP_HOST}" &lt;&lt;'SFTP'
+pwd
+ls -ld /data
+bye
+SFTP
+SH</code></pre>
+<p>まず末尾のエラー行を確認します。<code>No such container</code>やコンテナ停止で実行できない場合は、Originで<code>sudo docker compose -f compose.origin-split.yaml ps</code>と配信担当の起動ログを確認します。接続先が未設定・説明用ホスト名のままなら<code>/etc/kptc/publisher.env</code>を確認してください。env全体や秘密鍵の内容を問合せへ貼り付ける必要はありません。</p>
+<h4>③ 詳細エラーに応じて原因と対処を確認する</h4>
+<table><thead><tr><th>表示例</th><th>主な原因・対処</th></tr></thead><tbody>
+<tr><td>Could not resolve hostname</td><td>Origin配信コンテナからの名前解決を確認。publisher.envのSFTP_HOSTには実ホスト名またはIPv4を指定し、https://等のWeb URLは入れない。</td></tr>
+<tr><td>Connection timed out／No route to host</td><td>接続先IP・SSHポート・経路・送信元制限を確認。コンテナからTamanegiのSSH受付へ到達できる必要がある。Originホストだけの成功やHTTPの成功では代用できない。</td></tr>
+<tr><td>Connection refused</td><td>接続先・ポートが正しいか、TamanegiのSSHサービスが待ち受けているか、通信装置が拒否していないか確認。</td></tr>
+<tr><td>Permission denied (publickey)</td><td>接続ユーザー、Origin秘密鍵とTamanegi登録公開鍵の組合せ、AuthorizedKeysFile、AllowUsers／AllowGroups・Match・アカウント制限を両担当者で確認。無人配信で利用できないパスフレーズ付き鍵を設定していないかも確認。</td></tr>
+<tr><td>Load key／identity file not accessible／秘密鍵またはknown_hostsがない</td><td>マウント先・ファイル形式と、UID1000が親フォルダを通って読めることを確認。秘密鍵は600を維持し、通常はホスト側の所有者もUID1000に合わせる。鍵ファイルだけでなく親フォルダの通過権限も必要。</td></tr>
+<tr><td>Host key verification failed／REMOTE HOST IDENTIFICATION HAS CHANGED</td><td>接続先違い・再構築・ホスト鍵変更を調べる。Tamanegi担当から別経路で受け取った指紋と照合し、Originのknown_hostsを必要な接続先だけ更新。StrictHostKeyCheckingを無効にしない。</td></tr>
+<tr><td>bad ownership or modes for chroot directory</td><td>TamanegiのSSHログで確認。標準の隔離親/srv/kptc-calendarと上位階層はroot所有で、他ユーザーが書込できないこと。公開JSONを書き込むdataだけを受信ユーザー所有にする。</td></tr>
+<tr><td>接続後のNo such file／Permission denied</td><td>隔離内パスと保存先権限を確認。標準のSFTP保存先は/dataであり、OS上の/srv/kptc-calendar/dataをそのまま指定しない。データ領域の容量、既存ファイル・一時ファイルの所有者も確認。</td></tr>
+</tbody></table>
+<h4>④ Tamanegi担当が受信側を確認する</h4>
+<p>以下は<strong>Tamanegi上</strong>で実行します。Originでの試験時刻を伝え、SSHログの該当行と実際の接続元IPを照合します。ログに認証成功後の切断や隔離パスのエラーが出ていないかも確認します。</p>
+<pre data-kind="shell"><code>sudo journalctl -u ssh --since '10 minutes ago' --no-pager
+sudo namei -l /srv/kptc-calendar/data
+sudo ls -ld /srv/kptc-calendar /srv/kptc-calendar/data
+sudo ls -la /srv/kptc-calendar/data</code></pre>
+<p>公開鍵の登録先・SSH制限は<a href="KPTC_Scheduler_Tamanegi構築手順書.html#sftp">Tamanegi専用手順書6章</a>を参照します。設定変更時はSSH構文検査を行い、既存管理者の接続を残して別端末から管理接続を確認します。全フォルダを777にする、秘密鍵をTamanegiへ渡す、rootで転送する、SSHの制限をまとめて外す対応は行いません。</p>
+<h4>⑤ 接続できても送れない場合は、書込み・置換を確認する</h4>
+<p>②の成功はログイン・一覧確認までであり、書込み成功の証明ではありません。実配信は<code>.public-availability.json.upload</code>と<code>.public-holidays.json.upload</code>へ送信し、権限を0644にして既存の公開JSONへ名前を変更します。受信ユーザーがdataへ書込・削除・置換でき、一時ファイルの権限変更ができることを確認します。別利用者所有の残存ファイル、読み取り専用の領域、容量・割当上限も原因候補です。所有者を直す場合も対象を限定し、既存公開JSONやdata全体を一括削除しません。</p>
+<h4>⑥ 設定を直した後に配信・公開表示を確認する</h4>
+<p>Originのpublisher.envを変更した場合は、<strong>Originで配信コンテナだけを再作成</strong>します。env変更だけならイメージ再ビルドやScheduler・Calendarの再作成は不要です。既存envをひな形で丸ごと上書きしません。ファイルを直接入れ替えた鍵・known_hostsは通常次回接続で読み直されますが、マウント元を変更した場合もCompose定義を確認して再作成します。</p>
+<pre data-kind="shell"><code># Originで実行。publisher.envやマウント設定を変更した場合
+cd /opt/kptc/260725_GW_WEB
+sudo docker compose -f compose.origin-split.yaml config --quiet
+sudo docker compose -f compose.origin-split.yaml up -d --no-deps --no-build --force-recreate kptc-publisher</code></pre>
+<p>次は<strong>実際の公開2JSONを生成・送信して、Tamanegiの既存ファイルを更新する操作</strong>です。原因箇所の修正後、両担当者で実施時刻を合わせてOriginで実行します。長時間失敗した後は古い生成日時が転送制限にかかる場合があるため、先に最新のJSONを生成します。</p>
+<pre data-kind="shell"><code>sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availability-cli.php
+sudo docker compose -f compose.origin-split.yaml exec kptc-publisher python /opt/kptc/delivery.py --once
+sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availability-cli.php
+sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher</code></pre>
+<p>定期配信と手動配信が重なると、ロックにより手動の1回実行は何も送らず終了することがあります。終了コード0だけを成功根拠にせず、通常30秒の配信を待って監視結果を再確認します。<code>delivery.ok:true</code>、<code>pending:false</code>、<code>holidayPending:false</code>、成功日時と最新の版番号を確認します。生成後に内部予定が更新された場合は、その新しい版の配信も待ちます。</p>
+<p>Tamanegi担当は<a href="KPTC_Scheduler_Tamanegi構築手順書.html#integration">専用手順書9-2</a>に従い、2つの受信JSONの更新日時・公開URLのHTTP 200・実際のCalendar表示を確認します。SFTP成功とWeb公開成功は別です。共有するのは必要なエラー行・試験時刻・設定項目名であり、秘密鍵・パスワード・token・env全体は共有しません。</p>
 <h3>Q12. 2つのJSONは同時に切り替わるか。</h3>
 <p><strong>A.</strong> 両方を一時転送した後、順番にrenameします。2ファイル全体を不可分に切り替えるものではありません。Calendarは両方の取得・検証が成功した場合だけ表示を更新し、失敗時は前回の表示と注意を維持します。初回失敗時は空き状況を表示しません。</p>
 <h3>Q13. healthyなのに公開情報が古い。</h3>
@@ -624,5 +694,6 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
           <tr><td>2026-11-09</td><td>スケジューラ単独更新、後日のCalendar追加、内部ID移行とDBを含む復旧手順を追加。</td></tr>
           <tr><td>2026-11-28</td><td>別サーバー構成、祝日JSON連携、公開用配布物、両ホストの構築・更新・保全手順を反映。</td></tr>
           <tr><td>2026-12-13</td><td>個人表示・管理者JSON取得・3桁履歴ID移行の更新確認とQ＆Aを追加。Originのみの更新範囲、公開先への影響、取得時の保管・中継条件を明記。</td></tr>
+          <tr><td>2026-12-23</td><td>JSON生成成功・SFTP転送失敗のQ＆Aを拡充。接続試験、エラー別対処、担当分担と再送・公開確認を追加。</td></tr>
         </tbody></table>
-      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.4 ／ 2026年12月13日</p></footer></body></html>
+      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.5 ／ 2026年12月23日</p></footer></body></html>
