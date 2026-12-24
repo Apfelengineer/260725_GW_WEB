@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>一時対応資料：KPTC Scheduler 既存環境からの更新手順書（2026-12-24）</title>
+  <style>
+    :root{--navy:#12324a;--blue:#1f67a5;--green:#16745a;--line:#ccd9e2;--ink:#202a31}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);background:#f3f7f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif;line-height:1.85}
+    header{color:#fff;background:linear-gradient(135deg,#0e2b40,#1f6790);padding:40px max(24px,calc((100% - 1160px)/2))}header p{color:#dcebf4;margin:10px 0}h1{font-size:clamp(1.7rem,4vw,2.6rem);line-height:1.4;margin:10px 0}.tag{font-size:.85rem;letter-spacing:.04em}
+    main{max-width:1160px;margin:auto;padding:28px 20px 60px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;font-size:.9rem}nav ol{padding-left:1.5em}nav a{text-decoration:none;color:#334b5a}article{min-width:0}section{background:#fff;padding:28px;border:1px solid var(--line);border-radius:12px;margin-bottom:24px}h2{color:var(--navy);font-size:1.5rem;border-bottom:3px solid #65a9d1;padding-bottom:8px;margin-top:0}h3{color:#164c70;font-size:1.15rem;margin-top:1.8em}a{color:#075d9a}
+    .note,.warning,.danger,.checkpoint{padding:14px 17px;border-left:5px solid var(--blue);background:#edf6fb;border-radius:6px;margin:18px 0}.warning{background:#fff5ce;border-color:#d49b16}.danger{background:#fff0f0;border-color:#a93636}.checkpoint{background:#eaf8f3;border-color:var(--green)}.checkpoint b{color:var(--green)}
+    table{width:100%;table-layout:fixed;border-collapse:collapse;margin:16px 0;font-size:.9rem}th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf2f7;color:var(--navy)}.two th:first-child{width:30%}.history th:first-child{width:19%}.history td:first-child{white-space:nowrap}
+    code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#edf1f4;border-radius:4px;padding:.1em .3em;overflow-wrap:anywhere}pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;background:#16212a;color:#e8f1f6;border-radius:8px;padding:16px;font-size:.84rem;line-height:1.65}pre code{background:none;color:inherit;padding:0}li{margin:.4em 0}.checklist{list-style:none;padding:0}.checklist li::before{content:"□ ";color:var(--blue);font-weight:bold}footer{max-width:1160px;margin:0 auto;padding:0 20px 35px;color:#5b6973;font-size:.88rem}
+    @media(max-width:850px){main{display:block}nav{position:static;max-height:none;margin-bottom:24px}nav ol{columns:2}section{padding:22px 18px}}@media(max-width:520px){nav ol{columns:1}table{font-size:.8rem}th,td{padding:7px}.history th:first-child{width:29%}}@media print{body{background:#fff;font-size:10pt}header{background:none;color:#000;padding:15px}header p{color:#333}main{display:block;padding:0}nav{display:none}section{border:none;padding:12px 0;break-before:page}section:first-child{break-before:auto}pre{background:#f2f4f6;color:#000}pre code{color:#000}tr{break-inside:avoid}h2,h3{break-after:avoid}footer{padding:12px 0}}
+  </style>
+</head>
+<body>
+<header><span class="tag">一時対応資料 / 2026-12-24 / Origin・Tamanegi別サーバー / Docker Compose</span>
+  <h1>KPTC Scheduler<br>既存環境からの更新手順書</h1>
+  <p>スケジューラ画面の改修と、配信コンテナの「No user exists for uid 1000」対策をまとめて反映する手順です。</p>
+  <p>文書版1.0 ／ 作成日：2026年12月24日 ／ 必要な修正：Gitコミット1a9cf2dまでを含むmain</p>
+</header>
+<main>
+<nav aria-label="目次"><b>目次</b><ol>
+  <li><a href="#scope">対象と作業前の確認</a></li><li><a href="#backup">データ・設定・イメージの退避</a></li><li><a href="#source">最新版の取得</a></li><li><a href="#settings">環境設定の確認</a></li><li><a href="#build">両イメージの再ビルド</a></li><li><a href="#recreate">両コンテナの再作成</a></li><li><a href="#delivery">ユーザー登録・SFTP配信の確認</a></li><li><a href="#browser">ブラウザでの確認</a></li><li><a href="#trouble">困ったときのQ＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li>
+</ol></nav>
+<article>
+<section id="scope"><h2>1．対象と作業前の確認</h2>
+  <div class="warning"><strong>本書は2026年12月24日の更新対応用に保存した資料です。恒久的な構築・運用マニュアルではありません。</strong>当時の手順と障害の経緯を残すため保管します。将来の作業へそのまま適用せず、対象の版・構成と最新の構築手順書を確認してください。実環境での復旧確認状況は同じフォルダのREADME.md、過去の対応一覧は一つ上のフォルダのREADME.mdを参照してください。</div>
+  <p><a href="README.md">本件の障害・対応記録</a> ／ <a href="../README.md">一時対応資料の一覧</a> ／ <a href="../../README.md">システム資料一覧</a></p>
+  <p>本書は、稼働済みのOriginへ、個人表示・左下ユーザー情報の非表示・管理者JSON取得・操作履歴の3桁ID表示・ボタン名変更と、SFTP配信ユーザー登録の修正を反映するための手順です。<strong>スケジューラ本体と配信コンテナの両方を更新します。</strong>スケジューラだけの更新では今回のSFTPエラーは直りません。</p>
+  <table class="two"><thead><tr><th>前提</th><th>確認内容</th></tr></thead><tbody>
+    <tr><td>実行場所</td><td>特記のないコマンドはすべて<strong>Origin上の端末</strong>で、サーバー管理者が実行。</td></tr>
+    <tr><td>配置先</td><td><code>/opt/kptc/260725_GW_WEB</code>。異なる場合は実際の保存先へ読み替え。</td></tr>
+    <tr><td>構成</td><td><code>compose.origin-split.yaml</code>によりOriginにSchedulerとpublisher、Tamanegiに静的Calendarを配置。</td></tr>
+    <tr><td>退避対象</td><td>完全なDB・内部祝日・env・鍵・Compose・旧イメージ。予定の件数と現在の画面表示も控える。</td></tr>
+    <tr><td>実環境での確認</td><td>修正版イメージはこの手順でビルド・検査する。開発PCにはDockerがなく、実イメージの構築・実環境への送信は未確認。各段階の合格確認を省略しない。</td></tr>
+  </tbody></table>
+  <p>今回の修正だけならTamanegiの設定変更・Calendar再構築は不要です。ただし、公開2JSONの受信・画面表示の確認はTamanegi担当にも依頼します。Tamanegiがまだ旧PHP版等の場合は本書の対象外で、<a href="../../KPTC_Scheduler_Docker構築手順書.html#migration">全体手順書9章</a>の移行確認が必要です。</p>
+  <div class="danger"><strong>実行前に利用者へ編集停止を依頼してください。</strong>エラーが出たらその段階で止めます。全ブロックを一括実行せず、結果を確認しながら進めてください。DB・envの場所やComposeが独自構成の場合は、先に管理者が標準構成との差を確認します。</div>
+  <p>新しいタブへ移らず、同じOrigin端末で2〜7章を順に実行します。全体の詳細は<a href="../../KPTC_Scheduler_Docker構築手順書.html">構築手順書</a>、受信側は<a href="../../KPTC_Scheduler_Tamanegi構築手順書.html">Tamanegi専用手順書</a>を参照してください。</p>
+</section>
+<section id="backup"><h2>2．データ・設定・イメージの退避</h2>
+  <h3>2-1．現在の保存先を確認</h3>
+  <pre><code>cd /opt/kptc/260725_GW_WEB
+sudo docker inspect kptc-scheduler --format '{{range .Mounts}}{{println .Name "-&gt;" .Destination}}{{end}}'</code></pre>
+  <p>標準では<code>kptc-scheduler-data → /var/lib/kptc-scheduler</code>です。以降のDB退避例はDBが<code>/var/lib/kptc-scheduler/group-watcher.sqlite</code>にある場合を前提にします。保存先が違う場合はここで止め、実際のDB・Volumeを引き継ぐ手順へ管理者が調整してください。別のVolumeに空DBを作って進めません。</p>
+  <h3>2-2．作業日時を付けた非公開の退避先を用意</h3>
+  <p>次の変数はこの端末内で使います。日時は重複を避けるため秒までのUTCで生成し、末尾へUTCを付けます。日本時間の業務日設定は変更しません。端末が切れた場合は、控えた値を確認してから再開してください。</p>
+  <pre><code>KPTC_UPDATE_TAG=$(date -u +%Y%m%d-%H%M%S)-UTC
+KPTC_UPDATE_BACKUP=/var/backups/kptc/update-${KPTC_UPDATE_TAG}
+printf '%s\n' "$KPTC_UPDATE_BACKUP"
+sudo test ! -e "$KPTC_UPDATE_BACKUP"
+sudo install -d -m 700 "$KPTC_UPDATE_BACKUP"</code></pre>
+  <p>表示されたパスを作業記録へ控えます。存在確認で失敗した場合は、既存の退避を上書きせず別の作業日時でやり直してください。</p>
+  <h3>2-3．設定と鍵を退避</h3>
+  <pre><code>sudo cp -p /etc/kptc/scheduler.env "$KPTC_UPDATE_BACKUP/scheduler.env"
+sudo cp -p /etc/kptc/publisher.env "$KPTC_UPDATE_BACKUP/publisher.env"
+sudo cp -p .env "$KPTC_UPDATE_BACKUP/compose.env"
+sudo cp -p compose.origin-split.yaml "$KPTC_UPDATE_BACKUP/compose.origin-split.yaml"
+git rev-parse HEAD | sudo tee "$KPTC_UPDATE_BACKUP/source-commit.txt" &gt; /dev/null
+sudo tar -czf "$KPTC_UPDATE_BACKUP/sftp-keys.tar.gz" -C /etc/kptc sftp
+if sudo docker exec kptc-scheduler test -f /var/lib/kptc-scheduler/holidays.json; then
+  sudo docker cp kptc-scheduler:/var/lib/kptc-scheduler/holidays.json "$KPTC_UPDATE_BACKUP/holidays.json"
+fi</code></pre>
+  <p>標準外の設定ファイル・内部祝日保存先も別途退避します。まだ一度もアクセスしておらず内部祝日JSONが未作成の場合だけ、そのファイルの退避は省略できます。稼働済みなのにファイルがない場合は、参照先を確認してください。</p>
+  <h3>2-4．完全なSQLiteを退避</h3>
+  <p>SQLiteのバックアップAPIを使用します。稼働中のDBを通常のファイルコピーだけで保存すると、書込み中の情報を取りこぼす可能性があります。日次JSONは過去予定・操作履歴等を含まないため、この退避の代わりにはなりません。</p>
+  <pre><code>sudo docker exec kptc-scheduler php -r '
+$path = $argv[1];
+if (file_exists($path)) throw new RuntimeException("Backup path already exists");
+$source = new SQLite3("/var/lib/kptc-scheduler/group-watcher.sqlite", SQLITE3_OPEN_READONLY);
+if ($source-&gt;querySingle("PRAGMA quick_check") !== "ok") throw new RuntimeException("Source check failed");
+$target = new SQLite3($path);
+if (!chmod($path, 0600)) throw new RuntimeException("Permission setting failed");
+if (!$source-&gt;backup($target)) throw new RuntimeException("Backup failed");
+if ($target-&gt;querySingle("PRAGMA quick_check") !== "ok") throw new RuntimeException("Backup check failed");
+$target-&gt;close(); $source-&gt;close();
+echo "SQLite backup OK\n";
+' "/var/lib/kptc-scheduler/pre-update-${KPTC_UPDATE_TAG}.sqlite"
+sudo docker cp "kptc-scheduler:/var/lib/kptc-scheduler/pre-update-${KPTC_UPDATE_TAG}.sqlite" "$KPTC_UPDATE_BACKUP/group-watcher.sqlite"
+sudo find "$KPTC_UPDATE_BACKUP" -type f -exec chmod 600 {} +</code></pre>
+  <h3>2-5．稼働中の両イメージを退避</h3>
+  <p>次のタグが既に存在しないことを管理者が確認してから実行します。コンテナが参照しているイメージIDを使うため、未使用のlatestを誤って退避しません。</p>
+  <pre><code>sudo docker image tag "$(sudo docker inspect --format '{{.Image}}' kptc-scheduler)" "kptc-scheduler:rollback-${KPTC_UPDATE_TAG}"
+sudo docker image tag "$(sudo docker inspect --format '{{.Image}}' kptc-publisher)" "kptc-publisher:rollback-${KPTC_UPDATE_TAG}"
+sudo ls -l "$KPTC_UPDATE_BACKUP"</code></pre>
+  <div class="checkpoint"><b>合格条件：</b>SQLite backup OKが表示され、DB・設定・鍵・必要な祝日ファイルと旧イメージを退避済みであること。バックアップには秘密情報が含まれるため、GitHub・公開フォルダへ保存しません。</div>
+</section>
+<section id="source"><h2>3．GitHubから最新版を取得</h2>
+  <pre><code>cd /opt/kptc/260725_GW_WEB
+git status
+git diff</code></pre>
+  <div class="warning">Dockerfile・Compose等に独自変更が表示されたら、そこで止めて管理者が差分を確認します。過去にsqlite3や待受IPのため変更した内容が残っている場合もあります。必要な独自差分は2章の退避先へ別途保管し、最新版との統合方法を決めてください。git reset --hard・git clean・自動stashで強制的に進めません。</div>
+  <p>独自変更の整理と退避が完了したら取得します。Gitの認証や権限で失敗した場合も先に解決します。</p>
+  <pre><code>git fetch origin
+git switch main
+git pull --ff-only origin main
+git log -1 --oneline
+git merge-base --is-ancestor 1a9cf2d HEAD
+printf '修正を含むかの確認結果：%s\n' "$?"</code></pre>
+  <p>最後の確認結果が0なら、UID1000登録修正のコミット1a9cf2dを含みます。0以外なら必要な版を取得できていないため更新しません。1a9cf2dより後のmainも、その修正を含んでいれば利用できます。</p>
+  <p>サーバー側でReact画面をNode.jsから作り直す必要はありません。リポジトリに含む<code>02_release/origin/Scheduler/</code>のビルド済みファイルをDockerイメージへ組み込みます。</p>
+</section>
+<section id="settings"><h2>4．既存の環境設定を確認</h2>
+  <p><strong>envをサンプルファイルで上書きしません。</strong>DB保存先・認証鍵・管理者パスワード・SFTPの鍵は今回のために作り直す必要はありません。</p>
+  <table class="two"><thead><tr><th>場所</th><th>確認する項目</th></tr></thead><tbody>
+    <tr><td>リポジトリ直下の.env</td><td>KPTC_ORIGIN_BIND_ADDRESSがOriginの実際の待受IP。別サーバーのリバースプロキシから接続する構成で127.0.0.1だけを指定しない。</td></tr>
+    <tr><td>/etc/kptc/scheduler.env</td><td>既存のtoken鍵・DB保存先・Tamanegiの公開URLを維持。ブラウザURLがhttp://origin:8080/ならCookie Pathは/、Secureは0。HTTPSの/Scheduler/経由なら同パスと1。</td></tr>
+    <tr><td>/etc/kptc/publisher.env</td><td>方式sftp、実際のTamanegiホスト名またはIPv4、SSHポート、専用ユーザーkptc-upload。標準保存先はSFTPの隔離内/dataであり、ホストの/srv/kptc-calendar/dataではない。</td></tr>
+    <tr><td>/etc/kptc/sftp/</td><td>秘密鍵とknown_hostsを保持。コンテナ内では/run/kptc-sftp/に読取り専用で接続。秘密鍵は標準UID1000が読める所有者・600の権限、親フォルダの通過権限を確認。</td></tr>
+  </tbody></table>
+  <pre><code>sudo docker compose -f compose.origin-split.yaml config --quiet</code></pre>
+  <div class="checkpoint"><b>合格条件：</b>構成検査がエラーなく終了し、更新後も同じDB・Volume・鍵を参照すること。今回のユーザー登録修正のための追加envはありません。</div>
+</section>
+<section id="build"><h2>5．両イメージを再ビルド</h2>
+  <pre><code>sudo docker compose -f compose.origin-split.yaml build --pull kptc-scheduler kptc-publisher</code></pre>
+  <p>スケジューラ画面の変更はkptc-scheduler、SFTP起動エラーの修正はkptc-publisherへ入ります。修正版publisherではUID1000・GID1000のユーザー／グループとホームを作成し、実行ユーザーに切り替えた後に登録と<code>ssh -G</code>の設定展開を検査します。この構築時検査ではTamanegiへの接続・送信はしません。</p>
+  <div class="warning">どちらかのビルドが失敗したら、次の再作成へ進みません。旧コンテナを動かしたまま、失敗行と取得した版を確認してください。restartだけでは新Dockerfileの内容は反映されません。</div>
+</section>
+<section id="recreate"><h2>6．両コンテナを再作成</h2>
+  <p>両ビルドの成功後に実施します。この段階でスケジューラに短時間の停止が発生します。Composeの依存関係により、Schedulerの正常性確認後に配信担当を起動します。</p>
+  <pre><code>sudo docker compose -f compose.origin-split.yaml stop kptc-publisher
+sudo docker compose -f compose.origin-split.yaml up -d --no-build --force-recreate kptc-scheduler kptc-publisher
+sudo docker compose -f compose.origin-split.yaml ps
+sudo docker compose -f compose.origin-split.yaml logs --since 10m kptc-scheduler kptc-publisher</code></pre>
+  <p>起動直後のpublisherは、まだ転送に成功していないためunhealthyになる場合があります。無視して完了にせず、7章で原因を確認します。Schedulerが起動・正常性確認に失敗した場合はそこで止め、ログと既存DBの参照先を調べます。</p>
+  <div class="danger"><strong>docker compose down -v・Volume削除・稼働中のDB置換は行いません。</strong>初回読込時に履歴列の追加等が行われるため、旧イメージだけに無条件で戻すこともしません。復旧は9章のQ＆Aを参照してください。</div>
+</section>
+<section id="delivery"><h2>7．ユーザー登録とSFTP配信を確認</h2>
+  <h3>7-1．UID1000の登録</h3>
+  <pre><code>sudo docker exec kptc-publisher getent passwd 1000
+sudo docker exec kptc-publisher getent group 1000
+sudo docker exec kptc-publisher id</code></pre>
+  <p>最初の2コマンドにkptc-publisherという名前が表示され、UID・GIDが1000であることを確認します。idの数値だけでは登録済みと判定できません。getentが何も表示せず終了コード1になる場合は登録不足です。コンテナ停止等の別エラーの場合はその内容を確認してください。</p>
+  <h3>7-2．接続と保存先を確認</h3>
+  <p><a href="../../KPTC_Scheduler_Docker構築手順書.html#sftp-transfer-trouble">全体手順書12章Q11・②</a>のSFTP接続試験を実施します。これは配信コンテナの通常利用者で、ログインと/dataの確認だけを行う手順です。接続に失敗したらQ11のエラー別対処で止めて調べます。root実行、ホスト鍵検証の無効化、秘密鍵の権限緩和で回避しません。</p>
+  <p>接続できても、ファイル作成・権限設定・既存JSONへの置換まで成功する保証はありません。次の実配信で確認します。</p>
+  <h3>7-3．最新JSONを生成し、実配信</h3>
+  <div class="warning"><strong>以下はTamanegiの公開2JSONを実際に更新します。</strong>受信側担当者にも試験時刻を伝えてください。生成だけの成功表示では到着確認になりません。</div>
+  <pre><code>sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availability-cli.php
+sudo docker compose -f compose.origin-split.yaml exec kptc-publisher python /opt/kptc/delivery.py --once
+sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availability-cli.php</code></pre>
+  <p>最初のコマンドの外側のok:true・queued:trueは生成成功です。最後の監視結果で、次を確認します。</p>
+  <pre><code>ok: true
+pending: false
+stale: false
+holidayPending: false
+lastSuccessAt: 成功日時がある
+sourceVersion: 最新の予定データ版に対応する</code></pre>
+  <p>上の表示は確認項目の説明で、実行コマンドや取込用JSONではありません。定期配信と手動実行が重なるとロックにより手動実行は何も送らず終了する場合があります。30秒程度待って監視コマンドを再実行し、終了コード0だけで判断しません。古い生成日時で拒否された場合は最新JSONの生成から確認します。</p>
+  <h3>7-4．Tamanegi担当による確認</h3>
+  <p>Tamanegi担当に、<a href="../../KPTC_Scheduler_Tamanegi構築手順書.html#integration">専用手順書9章</a>に沿ってpublic-availability.json・public-holidays.jsonの更新日時、両公開URLのHTTP 200、公開画面の予約状態・祝日を確認してもらいます。SFTP成功とWeb公開成功は別々に確認します。</p>
+</section>
+<section id="browser"><h2>8．ブラウザで最新版を確認</h2>
+  <p>古いタブを閉じ、社内入口から入り直します。表示が古い場合は再読み込みしてください。確認用予定を作成する場合は利用者と調整し、試験後に適切に整理します。</p>
+  <ul class="checklist">
+    <li>左下の内部ユーザー情報が非表示になり、一般／管理者の切替は利用できる。</li>
+    <li>日・週・月で全員／個人・試験室を切り替えられ、個人表示での新規予定はそのユーザーが初期選択される。</li>
+    <li>管理者モードで「予定登録（JSON）」、ユーザー・設定で「バックアップファイル取得」「祝日登録（CSV）」が表示される。</li>
+    <li>バックアップ・公開空き状況・公開祝日の3JSONを管理者だけが取得できる。バックアップ未作成時は生成状況を確認し、不足を隠さない。</li>
+    <li>操作履歴が入口の3桁IDを表示し、007等の先頭ゼロを保持する。指定された旧「小山主研」の未設定履歴は整理用999、システム処理・他の不明旧履歴は区別される。</li>
+    <li>更新前の予定が残り、新規登録・編集が共有保存され、再読込しても保持される。管理者切替後も保存できる。</li>
+    <li>Tamanegiで両JSONを取得でき、公開画面に予約・メンテナンス・祝日が反映される。</li>
+  </ul>
+  <p>通常、Calendarは60秒ごとに再取得します。今回の更新ではJSONの形式・送信先・転送方法を変更せず、UID1000・GID1000も維持します。Tamanegiの鍵や受信設定を作り直す必要はありません。</p>
+  <div class="checkpoint"><b>完了条件：</b>新画面の表示、予定の保存・再読込、ユーザー登録、公開2JSONの配信成功と公開表示をすべて確認できたこと。確認後に利用者へ編集再開を案内します。</div>
+</section>
+<section id="trouble"><h2>9．困ったときのQ＆A</h2>
+  <h3>Q．git pullが失敗する／Dockerfile等に変更がある。</h3><p><b>A．</b>独自差分・ブランチ・権限等を確認します。3章で止め、退避と最新版への差分統合を管理者へ依頼してください。必要な変更を捨てて進めません。</p>
+  <h3>Q．No user exists for uid 1000が続く。</h3><p><b>A．</b>旧イメージ・旧コンテナを使っている可能性があります。mainが1a9cf2dを含むか、配信Dockerfileにgroupadd・useraddがあるか、buildが成功したか、force-recreateを実施したかを確認します。env変更やrestartだけでは不十分です。</p>
+  <h3>Q．ユーザー登録は表示されるがSFTPが失敗する。</h3><p><b>A．</b>次の接続・認証・ホスト鍵・保存先権限の問題が残る可能性があります。<a href="../../KPTC_Scheduler_Docker構築手順書.html#sftp-transfer-trouble">全体手順書Q11</a>で詳細エラーを確認します。登録修正だけで転送完了と判断しません。</p>
+  <h3>Q．再構築後に予定が見えない。</h3><p><b>A．</b>更新前のDB・Volumeを参照しているか確認します。空のDBで予定を追加せず、元のデータと退避を保持して管理者へ依頼します。参照先修正で直る場合と復元が必要な場合を分けます。</p>
+  <h3>Q．更新を取り消したい。</h3><p><b>A．</b>利用者の編集を止め、現在の状態も退避します。履歴列や内部IDの移行が行われたか、戻すコードとDBに互換性があるかを管理者が確認し、<a href="../../KPTC_Scheduler_Docker構築手順書.html#update">全体手順書10-4</a>で復旧します。DBを退避時点へ戻すと、更新後の新規・編集が失われます。旧イメージだけに無条件で戻したり、完全DBの退避を日次JSONで代用したりしません。</p>
+  <h3>Q．どの情報を問い合わせればよいか。</h3><p><b>A．</b>失敗した段階、実行コマンド、必要なエラー行、作業時刻、Gitの版を伝えます。IP・ホスト名は必要に応じ伏せます。秘密鍵・パスワード・token・env全体・予定の本文は送らないでください。</p>
+</section>
+<section id="glossary"><h2>10．用語集</h2>
+  <table class="two"><thead><tr><th>用語</th><th>解説</th></tr></thead><tbody>
+    <tr><td>Origin／Tamanegi</td><td>内部予定を管理するサーバーと、公開カレンダーを配る別サーバー。</td></tr>
+    <tr><td>イメージ／コンテナ</td><td>実行に必要なソフトをまとめたひな型と、そのひな型から動かす区画。</td></tr>
+    <tr><td>ビルド／再作成</td><td>新しいひな型を作る作業と、そのひな型で実行区画を作り直す作業。</td></tr>
+    <tr><td>Compose</td><td>複数の実行区画の設定・起動・停止をまとめて扱う道具。</td></tr>
+    <tr><td>UID／GID／getent</td><td>OS内の利用者番号、グループ番号、番号と名前の登録を調べる命令。</td></tr>
+    <tr><td>Volume／env</td><td>コンテナを作り直しても残す保存領域と、接続先・秘密値等を渡す設定ファイル。</td></tr>
+    <tr><td>SQLite／JSON</td><td>予定等を整理して保存するデータベースと、項目名・値を文字で受け渡す形式。</td></tr>
+    <tr><td>SFTP／known_hosts</td><td>SSHを使ったファイル転送方式と、確認済みの接続先の鍵を記録するファイル。</td></tr>
+    <tr><td>コミット／main</td><td>Gitの変更をまとめた記録と、中心となる変更の系列。</td></tr>
+    <tr><td>ロールバック／UTC</td><td>退避した更新前の状態へ戻す作業と、世界共通の基準時刻。</td></tr>
+  </tbody></table>
+</section>
+<section id="changes"><h2>11．変更履歴</h2>
+  <table class="history"><thead><tr><th>日付</th><th>変更内容</th></tr></thead><tbody><tr><td>2026-12-24</td><td>既存Originの画面改修とUID1000の配信エラー修正をまとめて反映する手順を作成。完全DB退避、両イメージ更新、配信・画面確認と復旧時の注意を収録。</td></tr></tbody></table>
+</section>
+</article></main>
+<footer>KPTC Scheduler — 既存環境からの更新手順書 1.0</footer>
+</body>
+</html>

@@ -21,6 +21,8 @@ Group Watcher 3.65 の主要機能を、PC・タブレット・スマートフ�
 
 ## システム資料
 
+[資料一覧](docs/README.md)に、恒久マニュアルと補足資料をまとめています。特定の障害・更新に対する手順は、[一時対応資料・障害履歴](docs/temporary-guides/README.md)へ分けて保管します。
+
 - [取扱説明書：予定操作・JSON一括作成と取込（HTML）](docs/KPTC_Scheduler_取扱説明書.html)
 - [要件定義書（HTML）](docs/KPTC_Scheduler_要件定義書.html)
 - [外部設計書：画面・操作・入出力（HTML）](docs/KPTC_Scheduler_外部設計書.html)
