@@ -8,6 +8,25 @@ import { calendarMemberFilter, defaultScheduleMemberId } from "../origin/shared/
 const root = new URL("../", import.meta.url);
 const repositoryRoot = new URL("../../", import.meta.url);
 
+test("配信イメージはUID1000をユーザー登録し、OpenSSHの設定展開まで構築時に検査する", async () => {
+  const dockerfile = await readFile(new URL("docker/publisher/Dockerfile", repositoryRoot), "utf8");
+  const compose = await readFile(new URL("compose.origin-split.yaml", repositoryRoot), "utf8");
+  assert.match(dockerfile, /apt-get install[^\n]+openssh-client passwd/);
+  assert.match(dockerfile, /groupadd --gid 1000 kptc-publisher/);
+  assert.match(dockerfile, /useradd --uid 1000 --gid 1000 --create-home --home-dir \/home\/kptc-publisher --shell \/usr\/sbin\/nologin --no-log-init kptc-publisher/);
+  assert.match(dockerfile, /ENV HOME=\/home\/kptc-publisher/);
+  assert.match(dockerfile, /USER 1000:1000/);
+  assert.ok(dockerfile.indexOf("useradd --uid 1000") < dockerfile.indexOf("USER 1000:1000"));
+  const buildCheck = dockerfile.slice(dockerfile.indexOf("USER 1000:1000"));
+  assert.match(buildCheck, /RUN python -c/);
+  assert.match(buildCheck, /os.getuid\(\) == 1000 and os.getgid\(\) == 1000/);
+  assert.match(buildCheck, /pwd.getpwuid\(os.getuid\(\)\)/);
+  assert.match(buildCheck, /grp.getgrgid\(os.getgid\(\)\)/);
+  assert.match(buildCheck, /\['ssh', '-G', '-F', '\/dev\/null'/);
+  assert.match(buildCheck, /check=True/);
+  assert.match(compose, /\/etc\/kptc\/sftp:\/run\/kptc-sftp:ro/);
+});
+
 test("個人表示はグループ・検索と組み合わせ、予定と認証の内部状態を変更しない", async () => {
   const members = [
     { id: "e001", name: "職員A", group: "電気通信係" },
