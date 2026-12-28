@@ -91,7 +91,8 @@ export default function ReservationsPage() {
       if (refreshing) return;
       refreshing = true;
       try {
-        const options: RequestInit = { cache: "no-store", credentials: "omit", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), headers: { Accept: "application/json" } };
+        // 試運転のBasic認証も同一オリジン内だけで利用。パスワードはコードへ保存しません。
+        const options: RequestInit = { cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), headers: { Accept: "application/json" } };
         const read = async (path: string, max: number) => {
           const response = await fetch(path, options);
           if (!response.ok) throw new Error("公開JSONを取得できません");

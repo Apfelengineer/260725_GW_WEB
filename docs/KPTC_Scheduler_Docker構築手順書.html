@@ -95,7 +95,7 @@
 </head>
 <body><header><span class="tag">Ubuntu 24.04 / Origin・Tamanegi / Docker Compose</span><h1>KPTC Scheduler<br>構築手順書</h1>
 <p>内部スケジューラをOrigin、公開カレンダーをTamanegiへ配置し、Webブラウザで利用開始するまでの手順です。環境設定、SFTP連携、更新、バックアップと復旧を説明します。</p>
-<p>文書版1.6 ／ 更新日：2026年12月24日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
+<p>文書版1.7 ／ 更新日：2026年12月28日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
 <h3>1-1. 論理構成</h3>
 <div class="architecture" role="img" aria-label="Originの非公開領域と公開用出力を分け、公開JSONだけを別サーバーTamanegiへ送る構成">
 <div class="flow-box"><b>既存社内システム → Origin：Scheduler</b>社内システムが発行するtokenで予定表を開きます。予定・ユーザー・試験室・祝日を管理します。</div>
@@ -657,6 +657,9 @@ sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher<
 <p><strong>A.</strong> 管理者モードであることを確認します。未作成・読込不可・形式不正・整合性不一致・容量超過のファイルは取得できません。画面の情報を更新し、実際の保存先とPHP実行利用者の読取り権限、生成ログを管理者が確認します。上限はバックアップ16MiB、空き状況128KiB、公開祝日1MiBです。バックアップは通常22時に保存した最新版を取得するため、直後の操作は含みません。新規作成が必要な場合だけ10-6を実施し、取得制限を無効化したり公開領域へDBをコピーしたりしません。</p>
 <h3>Q20. 操作履歴の999や007は、ユーザー管理のe001等と異なる。</h3>
 <p><strong>A.</strong> 3桁IDは社内入口tokenの操作者ID、e／tのIDは予定の登録先を示す内部IDです。999は指定された旧「小山主研」履歴への整理用割当でもあり、過去の本人確認を示しません。表示ユーザーを変えても操作者IDは変わりません。新しい操作のIDが想定外なら入口へ戻って入力・受渡しを確認し、秘密のtoken値は公開しないでください。</p>
+<h3 id="basic-auth-json-trouble">Q21. JSONの転送は成功したが、Calendarが準備中となり、2つのJSON取得が401になる。</h3>
+<p><strong>A.</strong> ブラウザのネットワーク欄で、public-availability.jsonとpublic-holidays.jsonの応答ヘッダーを確認します。WWW-Authenticate: Basic realm="…"がある場合は、公開先がBasic認証を要求しています。SFTPの鍵ではなくブラウザからの取得認証の問題です。旧Calendarはcredentials: omitにより認証情報を送らず、認証済みの画面からもJSON取得が401になる場合がありました。</p>
+<p>試運転のBasic認証は維持したまま、修正版Calendarはcredentials: same-originで同じオリジンの公開2JSONを取得します。パスワードをコード・JSONへ埋め込まず、他オリジンへの認証情報の送信も有効化しません。認証なしの一般公開時にも同じコードを利用できます。<a href="KPTC_Scheduler_Tamanegi構築手順書.html#basic-auth-json-trouble">Tamanegi専用手順書12章Q14</a>でCalendarだけの更新とブラウザ確認を行ってください。Originの再構築、SFTP設定変更、Basic認証の解除は今回の修正には不要です。</p>
 </section>      <section id="glossary">
         <h2>13. 用語集</h2>
         <table class="glossary-table"><colgroup><col><col></colgroup><thead><tr><th>用語</th><th>解説</th></tr></thead><tbody>
@@ -717,5 +720,6 @@ sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher<
           <tr><td>2026-12-13</td><td>個人表示・管理者JSON取得・3桁履歴ID移行の更新確認とQ＆Aを追加。Originのみの更新範囲、公開先への影響、取得時の保管・中継条件を明記。</td></tr>
           <tr><td>2026-12-23</td><td>JSON生成成功・SFTP転送失敗のQ＆Aを拡充。接続試験、エラー別対処、担当分担と再送・公開確認を追加。</td></tr>
           <tr><td>2026-12-24</td><td>UID1000のユーザー登録不足によるSFTP起動失敗の原因と、配信イメージだけの再ビルド・登録確認手順を追加。</td></tr>
+          <tr><td>2026-12-28</td><td>JSON転送成功後のBasic認証401に対する、認証を維持したCalendar取得修正・更新手順を追加。</td></tr>
         </tbody></table>
-      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.6 ／ 2026年12月24日</p></footer></body></html>
+      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.7 ／ 2026年12月28日</p></footer></body></html>

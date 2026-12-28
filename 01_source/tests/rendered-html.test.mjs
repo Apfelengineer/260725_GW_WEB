@@ -318,7 +318,7 @@ test("静的カレンダーの現行デザインと公開専用JSONを提供す�
   const contract = await readFile(new URL("origin/shared/public/availability-contract.php", root), "utf8");
   for (const label of ["電波暗室", "電磁波妨害評価装置(G-TEM)", "パルスサージシステム", "午前空きあり", "午後空きあり", "メンテナンス", "キャンセル待ち", "denki@kptc.jp/075-315-8634"]) assert.ok(page.includes(label));
   assert.match(page, /data\/public-availability\.json/);
-  assert.match(page, /credentials: "omit"/);
+  assert.match(page, /credentials: "same-origin"/);
   assert.match(page, /cache: "no-store"/);
   assert.doesNotMatch(page, /public-availability\.php/);
   assert.match(page, /const marker = nonBusinessDay \? "" : statusMarker/);
@@ -336,6 +336,17 @@ test("静的カレンダーの現行デザインと公開専用JSONを提供す�
   for (const old of ["receive-availability.php", "public-availability.php", "health-availability.php"]) {
     await assert.rejects(access(new URL("origin/shared/public/" + old, root)));
   }
+});
+
+test("CalendarはBasic認証を維持し、同一オリジンの公開2JSONへ認証情報を利用する", async () => {
+  const page = await readFile(new URL("origin/shared/app/reservations-page.tsx", root), "utf8");
+  assert.match(page, /credentials: "same-origin"/);
+  assert.doesNotMatch(page, /credentials: "(?:omit|include)"/);
+  assert.match(page, /read\("\.\/data\/public-availability\.json",131072\)/);
+  assert.match(page, /read\("\.\/data\/public-holidays\.json",1048576\)/);
+  assert.match(page, /fetch\(path, options\)/);
+  assert.match(page, /cache: "no-store"/);
+  assert.doesNotMatch(page, /Authorization|localStorage|sessionStorage/);
 });
 
 test("ログイン画面なしの一般モードとパスワード付き管理者モードを提供する", async () => {
