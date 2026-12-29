@@ -7,6 +7,7 @@
 <header><p>一時対応資料 ／ 2026-12-29 ／ 文書版1.2</p><h1>Tamanegi<br>SFTPルート・JSON保存先の変更手順</h1><p>既存のカレンダーを維持し、JSONの受信先をCalendar/dataへ変更します。</p></header>
 <main><nav aria-label="目次"><b>目次</b><ol><li><a href="#scope">今回の変更範囲</a></li><li><a href="#minimal">前提と省略する作業</a></li><li><a href="#stop">配信を止める</a></li><li><a href="#permissions">保存先を用意する</a></li><li><a href="#sftp">SFTPルートを変更する</a></li><li><a href="#delivery">再送する</a></li><li><a href="#verify">結果を確認する</a></li><li><a href="#history">変更履歴</a></li></ol></nav><article>
 <section id="scope"><h2>1．今回の変更範囲</h2>
+<div class="note"><strong>今回の変更の要点：</strong>Tamanegiの60-kptc-upload.confで、<code>ChrootDirectory</code>の指定を<code>/srv/kptc-calendar</code>から<code>/var/www/html/Calendar</code>へ変更します。Originの送信先<code>/data</code>は変更しません。併せて保存先の準備・権限確認、SSH設定の検査・読み直し、JSONの再送を行います。</div>
 <p>対象は、OriginがDocker、TamanegiがApacheへ直接配置されている試運転環境です。変更するのは<strong>TamanegiのSFTP隔離ルートとJSONの実保存先</strong>です。HTML・JavaScript・PHPの置換、Originの再ビルド、DB移行は行いません。</p>
 <table><thead><tr><th>項目</th><th>変更前</th><th>変更後</th></tr></thead><tbody>
 <tr><td>SFTP隔離ルート</td><td>/srv/kptc-calendar</td><td>/var/www/html/Calendar</td></tr>
