@@ -1,0 +1,13 @@
+# Tamanegi Apache直接配置用。Docker用の/srv設定とは併用しません。
+# 既存のkptc-upload用Match節を置換し、同じ利用者の設定を重複追加しないでください。
+# Calendarと全上位フォルダはroot所有・グループ/その他の書込不可。
+# SFTP利用者が書込できるのはCalendar/dataだけです。
+Match User kptc-upload
+    ChrootDirectory /var/www/html/Calendar
+    ForceCommand internal-sftp -d /data -u 0022
+    AuthorizedKeysFile /etc/ssh/authorized_keys/%u
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    DisableForwarding yes
+    PermitTTY no
+Match All

@@ -1,0 +1,9 @@
+# /etc/apache2/kptc-calendar-auth.conf へ配置する認証設定のひな形です。
+# 必ず既存のBasic認証と同じrealm・認証元を使用してください。
+# 以下はfile認証の例。LDAP等の既存構成を無断で変更しません。
+# AuthUserFileは実際の既存ファイルへ変更し、公開領域の外へ置きます。
+# パスワードファイルを新規作成・上書きする手順ではありません。
+AuthType Basic
+AuthName "calender area"
+AuthBasicProvider file
+AuthUserFile "/REPLACE_WITH_EXISTING_PASSWORD_FILE_OUTSIDE_WEBROOT"

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一時対応資料：Tamanegi ApacheのJSON保存先移行</title>
+<style>
+:root{--ink:#24343f;--navy:#12324a;--blue:#1f67a5;--line:#ccd9e2}*{box-sizing:border-box}body{margin:0;background:#f3f7f9;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans JP",sans-serif;line-height:1.85}header{padding:36px max(24px,calc((100% - 1160px)/2));background:linear-gradient(135deg,#12324a,#1f6790);color:white}h1{font-size:clamp(1.7rem,4vw,2.5rem);line-height:1.4}header p{color:#dfedf6}main{max-width:1160px;margin:auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;padding:28px 20px 60px}nav{position:sticky;top:16px;align-self:start;background:white;border:1px solid var(--line);border-radius:12px;padding:16px;max-height:calc(100vh - 32px);overflow:auto;font-size:.88rem}nav ol{padding-left:1.4em}article{min-width:0}section{background:white;border:1px solid var(--line);border-radius:12px;padding:26px;margin-bottom:24px}h2{color:var(--navy);font-size:1.45rem;border-bottom:3px solid #65a9d1;padding-bottom:8px;margin-top:0}h3{color:#164c70;font-size:1.15rem}a{color:#075d9a}table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.88rem;margin:16px 0}td,th{border:1px solid var(--line);padding:9px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#eaf2f7}th:first-child{width:29%}.history th:first-child{width:18%}.history td:first-child{white-space:nowrap}code{background:#edf1f4;border-radius:4px;padding:.1em .3em;overflow-wrap:anywhere}pre{background:#16212a;color:#e8f1f6;padding:16px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83rem;line-height:1.65}pre code{background:none;padding:0;color:inherit}.note,.warning,.danger{background:#edf6fb;border-left:5px solid var(--blue);padding:14px 16px;border-radius:5px;margin:16px 0}.warning{background:#fff5ce;border-color:#d49b16}.danger{background:#fff0f0;border-color:#a93636}li{margin:.4em 0}footer{max-width:1160px;margin:auto;padding:0 20px 30px;color:#5b6973;font-size:.85rem}@media(max-width:850px){main{display:block}nav{position:static;max-height:none;margin-bottom:24px}nav ol{columns:2}section{padding:20px 16px}}@media(max-width:520px){nav ol{columns:1}table{font-size:.8rem}.history th:first-child{width:29%}}@media print{body{background:white;font-size:10pt}header{background:none;color:#000;padding:12px}header p{color:#333}main{display:block;padding:0}nav{display:none}section{border:none;break-before:page;padding:12px 0}section:first-child{break-before:auto}pre{background:#f3f4f5;color:#000}pre code{color:#000}tr{break-inside:avoid}}
+</style></head><body>
+<header><p>一時対応資料 ／ 2026-12-29 ／ 文書版1.2</p><h1>Tamanegi<br>SFTPルート・JSON保存先の変更手順</h1><p>既存のカレンダーを維持し、JSONの受信先をCalendar/dataへ変更します。</p></header>
+<main><nav aria-label="目次"><b>目次</b><ol><li><a href="#scope">今回の変更範囲</a></li><li><a href="#minimal">前提と省略する作業</a></li><li><a href="#stop">配信を止める</a></li><li><a href="#permissions">保存先を用意する</a></li><li><a href="#sftp">SFTPルートを変更する</a></li><li><a href="#delivery">再送する</a></li><li><a href="#verify">結果を確認する</a></li><li><a href="#history">変更履歴</a></li></ol></nav><article>
+<section id="scope"><h2>1．今回の変更範囲</h2>
+<p>対象は、OriginがDocker、TamanegiがApacheへ直接配置されている試運転環境です。変更するのは<strong>TamanegiのSFTP隔離ルートとJSONの実保存先</strong>です。HTML・JavaScript・PHPの置換、Originの再ビルド、DB移行は行いません。</p>
+<table><thead><tr><th>項目</th><th>変更前</th><th>変更後</th></tr></thead><tbody>
+<tr><td>SFTP隔離ルート</td><td>/srv/kptc-calendar</td><td>/var/www/html/Calendar</td></tr>
+<tr><td>JSON実保存先</td><td>/srv/kptc-calendar/data</td><td>/var/www/html/Calendar/data</td></tr>
+<tr><td>Originの送信先指定</td><td>/data</td><td>/data（変更なし）</td></tr>
+</tbody></table>
+<p>変更後は、Originから見える/dataが、Tamanegiの/var/www/html/Calendar/dataを指します。公開URLはhttps://www.kptc.jp/Calendar/のままです。</p>
+</section>
+<section id="minimal"><h2>2．前提と省略する作業</h2>
+<p>既存のSFTP転送とBasic認証が動作し、カレンダーはBasic認証対応の画面版（97befa0以降）であることを前提とします。受信ユーザー名・グループ名はkptc-upload、SSH設定ファイルは以下の例とします。実環境と異なる場合は既存の値へ読み替えてください。</p>
+<div class="warning"><strong>試運転のため、旧JSON・画面一式・設定のバックアップ手順と切戻し手順は本資料では省略します。</strong>バックアップを作成せず進めても構いませんが、変更前の状態へ正確に戻せず、データ消失や復旧に時間がかかるリスクがあります。旧フォルダやデータを削除する必要はありません。SSH設定だけでも退避しておくことを推奨します。</div>
+<p>Apache・Basic認証の組み直しは今回の手順に含めず、既存設定を維持します。ただし管理者は、新しいdataにも認証が適用され、受信した.htaccess・PHP等が動作せず、公開対象が2つのJSONに限定されることを確認してください。未対応なら配信を再開せず、<a href="../../KPTC_Scheduler_Tamanegi構築手順書.html#apache-direct">Tamanegi構築手順書A章</a>の公開条件を先に整えます。</p>
+<p>管理者SSH接続は作業中に閉じません。コマンドが失敗した場合は次へ進まず管理者が確認してください。<strong>本資料の手順は、実環境にはまだ適用していません。</strong></p>
+</section>
+<section id="stop"><h2>3．Origin：配信を一時停止する</h2>
+<pre><code>sudo docker stop kptc-publisher</code></pre>
+<p>転送が終了したことを確認してTamanegi側の作業へ進みます。スケジューラ本体と予定DBは停止・削除しません。</p>
+</section>
+<section id="permissions"><h2>4．Tamanegi：JSON保存先を用意する</h2>
+<h3>4-1．利用者と親フォルダを確認する</h3>
+<pre><code>getent passwd kptc-upload
+getent group kptc-upload
+sudo namei -l /var/www/html/Calendar</code></pre>
+<p>利用者・グループが存在し、/var、/var/www、/var/www/html、Calendarが<strong>root所有で、グループ・その他に書込権限がない</strong>ことを確認します。これがSFTP隔離ルートの条件です。条件を満たしていなければ、他サイトへの影響を管理者が確認して対象だけ調整してください。親階層への一括・再帰的な権限変更は行いません。</p>
+<h3>4-2．dataを作成する</h3>
+<p>dataが既にある場合は、実フォルダであることと内容を先に確認します。シンボリックリンクならそのまま進みません。次のコマンドはdataの作成、または既存data自体の所有者・権限の調整です。中のファイルを削除する操作ではありません。</p>
+<pre><code>sudo ls -ld /var/www/html/Calendar/data
+# 上の確認で「存在しない」と出た場合も、次で新規作成できます。
+sudo install -d -o kptc-upload -g kptc-upload -m 755 /var/www/html/Calendar/data</code></pre>
+<p>kptc-uploadが書き込めるのはdataだけにします。index.html・assets・画像・設定ファイルはこの利用者が変更できない状態を維持します。data内の既存JSONが別の所有者の場合は、管理者がその2ファイルだけの置換可否を確認します。鍵・env・SQLite・バックアップはCalendar内に置きません。</p>
+</section>
+<section id="sftp"><h2>5．Tamanegi：SFTP隔離ルートを変更する</h2>
+<p>既存の設定ファイルを開きます。別の場所に設定がある場合は、実際のファイルを編集してください。同じ利用者の設定を重複追加しません。</p>
+<pre><code>sudo nano /etc/ssh/sshd_config.d/60-kptc-upload.conf</code></pre>
+<p>既存のMatch User kptc-uploadの中で、ChrootDirectoryを変更し、ForceCommandが以下の内容であることを確認します。公開鍵登録先・認証・転送禁止等の他の設定は変更しません。</p>
+<pre><code>Match User kptc-upload
+    ChrootDirectory /var/www/html/Calendar
+    ForceCommand internal-sftp -d /data -u 0022</code></pre>
+<p><strong>ChrootDirectoryはCalendarまでです。Calendar/dataにはしません。</strong>隔離後の/dataがJSON保存先になります。</p>
+<pre><code>sudo /usr/sbin/sshd -t &amp;&amp; sudo systemctl reload ssh</code></pre>
+<p>構文検査に成功した場合だけ設定を読み直します。今のSSH接続を残したまま、別端末から管理者SSH接続ができることを確認します。正常な公開鍵・秘密鍵・known_hostsは作り直しません。</p>
+</section>
+<section id="delivery"><h2>6．Origin：JSONを再生成して再送する</h2>
+<p>Originのpublisher.envにある<strong>KPTC_AVAILABILITY_SFTP_DIRECTORY=/dataは変更しません。</strong>接続先・ユーザー・鍵も維持し、コンテナ再作成や再ビルドは不要です。</p>
+<p>隔離ルートの変更だけでは、Originが「同じ内容は送信済み」と判断して転送を省略する場合があります。配信再開前にJSONを再生成します。</p>
+<pre><code>sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availability-cli.php
+sudo docker start kptc-publisher
+# 配信確認間隔（標準30秒）を待ってから、次を実行します。
+sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availability-cli.php</code></pre>
+<p>再生成コマンドが成功してから配信を再開します。監視結果のpending:false・holidayPending:false、成功日時とエラーがないことを確認します。外側のok:true・queued:trueだけでは実転送成功とは限りません。</p>
+</section>
+<section id="verify"><h2>7．保存先と表示を確認する</h2>
+<p>Tamanegiで、新しい保存先に2ファイルが届いていることを確認します。</p>
+<pre><code>sudo ls -l /var/www/html/Calendar/data/public-availability.json /var/www/html/Calendar/data/public-holidays.json</code></pre>
+<p>続いて、ブラウザで既存のBasic認証を通して次のURLを開きます。両方がHTTP 200でJSONの内容を表示し、カレンダーにも反映されれば今回の変更は完了です。ファイルがApacheから読み取れる権限（通常0644）であることも確認します。</p>
+<ul><li><a href="https://www.kptc.jp/Calendar/data/public-availability.json">空き情報JSON</a></li><li><a href="https://www.kptc.jp/Calendar/data/public-holidays.json">祝日JSON</a></li><li><a href="https://www.kptc.jp/Calendar/">カレンダー</a></li></ul>
+<p>未認証の要求では両JSONが401となり、Basic認証が維持されていることも確認してください。認証後に404が続く場合は新保存先に届いているかとApacheの公開パスを、SFTP接続が失敗する場合は隔離ルートの所有者・権限を確認します。認証・権限を解除して回避しません。</p>
+<p>旧/srv/kptc-calendar/dataは削除せず保持します。今回の手順では予定DBやスケジューラ本体は変更していません。</p>
+</section>
+<section id="history"><h2>変更履歴</h2><table class="history"><thead><tr><th>日付</th><th>変更内容</th></tr></thead><tbody>
+<tr><td>2026-12-29</td><td>Apache直接配置のdataへ公開JSONを移す手順を作成。</td></tr>
+<tr><td>2026-12-29</td><td>試運転向けに省略可能な作業とリスクを追記。</td></tr>
+<tr><td>2026-12-29</td><td>SFTPルート・保存先変更に範囲を限定。Apache再設定・詳細な退避と切戻しを除き、保存先準備・SSH反映・再送・確認の手順へ整理。</td></tr>
+</tbody></table></section>
+</article></main><footer>KPTC Scheduler — SFTPルート・JSON保存先変更（一時対応資料）1.2</footer></body></html>

@@ -1,0 +1,38 @@
+# /etc/apache2/kptc-calendar-directory.conf に配置し、対象VirtualHost内でIncludeします。
+# 先にcalendar-auth.confを既存の認証元に合わせて準備してください。
+# 既存.htaccessの認証はauth.confへ移し、その他の必要なルールも主設定へ保全します。
+# 既存HP全体のDocumentRoot・認証・PHP設定を置換するファイルではありません。
+<Directory "/var/www/html/Calendar">
+    Options -Indexes -ExecCGI -Includes
+    AllowOverride None
+    Include /etc/apache2/kptc-calendar-auth.conf
+    <RequireAll>
+        Require valid-user
+        Require method GET HEAD
+    </RequireAll>
+    Header always set Cache-Control "no-store"
+    Header always set X-Content-Type-Options "nosniff"
+    <FilesMatch "^\.">
+        Require all denied
+    </FilesMatch>
+    <FilesMatch "(?i)\.(php[0-9]*|phtml|phar|cgi|pl|py|sh)$">
+        Require all denied
+    </FilesMatch>
+</Directory>
+
+# 受信者が.htaccessやPHPを置いても、それを設定・実行・配信させません。
+<Directory "/var/www/html/Calendar/data">
+    Options -Indexes -ExecCGI -Includes -FollowSymLinks -SymLinksIfOwnerMatch
+    AllowOverride None
+    AcceptPathInfo Off
+    Require all denied
+    <FilesMatch "^(public-availability|public-holidays)\.json$">
+        SetHandler default-handler
+        ForceType application/json
+        <RequireAll>
+            Require valid-user
+            Require method GET HEAD
+            Require expr "%{REQUEST_FILENAME} == '/var/www/html/Calendar/data/public-availability.json' || %{REQUEST_FILENAME} == '/var/www/html/Calendar/data/public-holidays.json'"
+        </RequireAll>
+    </FilesMatch>
+</Directory>

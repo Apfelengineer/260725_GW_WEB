@@ -6,7 +6,8 @@
 
 | 対応資料の日付 | 事象・対応 | 確認状況 | 資料 |
 |---|---|---|---|
-| 2026-12-24 | OriginのSFTPが`No user exists for uid 1000`で起動できない。UID1000のユーザー登録を修正し、未適用の画面改修と合わせた更新手順を作成。 | 修正はGitHub公開済み。実環境の再構築・転送成功は確認待ち。 | [障害・対応記録](2026-12-24_publisher-uid1000/README.md) ／ [一時更新手順書（HTML）](2026-12-24_publisher-uid1000/KPTC_Scheduler_既存環境更新手順書.html) |
+| 2026-12-24 | OriginのSFTPが`No user exists for uid 1000`で起動できない。UID1000のユーザー登録を修正し、未適用の画面改修と合わせた更新手順を作成。 | 修正はGitHub公開済み。利用者よりSFTP正常転送の報告あり。公開側の401／404は別件として確認。 | [障害・対応記録](2026-12-24_publisher-uid1000/README.md) ／ [一時更新手順書（HTML）](2026-12-24_publisher-uid1000/KPTC_Scheduler_既存環境更新手順書.html) |
+| 2026-12-29 | Apache直接配置で公開2JSONが404。保存先を`/var/www/html/Calendar/data`へそろえ、Basic認証と公開ファイル制限を維持する移行。 | ローカルApache検証済み。実環境の移行・公開確認は待ち。 | [障害・対応記録](2026-12-29_apache-direct-json/README.md) ／ [一時移行手順書（HTML）](2026-12-29_apache-direct-json/KPTC_Scheduler_Apache_JSON保存先移行手順書.html) |
 
 ## 今後の保存方法
 
