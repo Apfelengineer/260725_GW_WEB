@@ -22,7 +22,7 @@
   <span class="tag">KPTC SCHEDULER / REQUIREMENTS</span>
   <h1>KPTC Scheduler<br>要件定義書</h1>
   <p>内部スケジューラ・公開空き状況カレンダー・公開JSON連携・移行補助ツールの機能、構成、運用条件を定める。</p>
-  <p>更新日：2026年12月13日 ／ 文書版：1.7</p>
+  <p>更新日：2026年12月29日 ／ 文書版：1.9</p>
 </header>
 <main>
   <nav aria-label="目次"><b>目次</b><ol>
@@ -70,7 +70,7 @@
           <div class="arrow">公開用出力領域だけ ↓ 読取り専用</div>
           <div class="box"><b>Origin：配信担当［Python＋OpenSSH］</b><small>空き状況・祝日JSONを検証しSFTPでTamanegiの公開専用領域へ転送。SQLiteはマウントせず、受信用Web APIも持たない。</small></div>
           <div class="arrow">↓ 公開JSONのコピー（DB共有ではない）</div>
-          <div class="box public"><b>Tamanegi：公開データ領域 ＋ 静的Calendar［Nginx］</b><small>Calendarは空き状況・祝日の2つの公開JSONを読取り専用で参照。HTML・CSS・JavaScript・画像・公開JSONだけを配信。PHP・SQLite・秘密鍵を置かない。</small></div>
+          <div class="box public"><b>Tamanegi：公開フォルダ ＋ 静的Calendar［Apache直接配置］</b><small>Calendarは空き状況・祝日の2つの公開JSONを読取り専用で参照。HTML・CSS・JavaScript・画像・公開JSONだけを配信。PHP・SQLite・秘密鍵を置かない。</small></div>
           <div class="arrow">↓ 外部ブラウザが公開JSONを取得して表示</div>
           <div class="box"><b>外部利用者：試験室の空き状況</b><small>閲覧のみ。公開Calendarから内部SQLite・内部APIへ戻る接続経路は設けない。</small></div>
           <div class="box offline"><b>別系統：PC上のオフライン変換ツール</b><small>旧sch／dtl → ユーザー指定・変換 → 取込用JSON保存 → 管理者がScheduler画面から手動取込。実行中の自動通信なし。</small></div>
@@ -79,12 +79,17 @@
       <h3>3-2．サーバーと保存領域</h3>
       <table><thead><tr><th>設置先</th><th>サービス・構成定義</th><th>保存する情報</th></tr></thead><tbody>
         <tr><td>Origin</td><td>Schedulerと配信担当。<code>compose.origin-split.yaml</code>を使用する。</td><td>非公開のSQLite・祝日JSON・バックアップ、公開専用outbox、配信状態。転送秘密鍵は配信担当だけが参照する。</td></tr>
-        <tr><td>Tamanegi</td><td>静的Calendar。<code>compose.tamanegi.yaml</code>を使用する。</td><td>HTML・JavaScript・CSS・画像と、受信した公開JSON。内部DB・内部設定・転送秘密鍵は保存しない。</td></tr>
+        <tr><td>Tamanegi</td><td>静的Calendarを既存Apacheへ直接配置。<code>01_source/deploy/tamanegi-apache/</code>の設定例を使用する。Docker版は代替構成として維持。</td><td>HTML・JavaScript・CSS・画像と、受信した公開JSON。内部DB・内部設定・転送秘密鍵は保存しない。</td></tr>
       </tbody></table>
       <p>配信はOriginから開始する。TamanegiからOriginへの新規接続や、公開Calendarから内部SQLiteへの接続は設けない。</p>
-      <p>論理URLは通常<code>/Scheduler/</code>と<code>/Calendar/</code>を使う。ただしコンテナ内のWebルートはそれぞれ<code>/</code>であり、直接試験では<code>http://origin:8080/</code>、別ホストの<code>http://tamanegi:8081/</code>を使う。URLの大文字・小文字と末尾スラッシュを含め、実際のプロキシ設定へ一致させる。</p>
+      <p>論理URLは通常<code>/Scheduler/</code>と<code>/Calendar/</code>を使う。Originコンテナと代替Docker版CalendarのWebルートは<code>/</code>であり、Dockerの直接試験では<code>http://origin:8080/</code>、別ホストの<code>http://tamanegi:8081/</code>を使う。URLの大文字・小文字と末尾スラッシュを含め、実際のプロキシ設定へ一致させる。</p>
       <p>リバースプロキシは本システム外に既設のものを使用し、管理者がパス転送・TLS終端・IP制限を設定する。本システムが仮想リバースプロキシを新規構築する要件はない。</p>
-    </section>
+    <h3>Apache直接配置の公開・受信要件</h3><p>公開URLはhttps://www.kptc.jp/Calendar/、静的ファイルは/var/www/html/Calendar/、公開2JSONは同じフォルダ内のdataへ保存する。SFTP隔離ルートを/var/www/html/Calendar、Originの指定を/dataとし、コピー・リンク・bind mount・JSON専用Aliasは追加しない。隔離ルートと上位はroot管理、受信ユーザーが書けるのはdataだけとする。dataの.htaccessを無効化し、公開2JSON以外とPHP等の実行・POSTを拒否する。試運転中は画面とJSONのBasic認証を維持し、ブラウザ取得はcredentials: same-originとする。内部DB・認証元・鍵・env・バックアップは公開領域外に置く。</p><p>Docker代替構成はcompose.tamanegi.yamlによる/srv/kptc-calendar/dataの読取り専用マウントを使用し、Apache直接配置と混在させない。</p><h3>3-3．SFTPの指定とHTTP公開先の対応</h3>
+<p><strong>OriginはDockerで動作し、TamanegiではDockerを使用しない。</strong>TamanegiのSSH設定<code>60-kptc-upload.conf</code>で<code>ChrootDirectory /var/www/html/Calendar</code>、<code>ForceCommand internal-sftp -d /data -u 0022</code>を指定する。Originの送信先指定は<code>/data</code>とする。</p>
+<table><thead><tr><th>識別する場所</th><th>空き状況JSONの例</th></tr></thead><tbody><tr><td>OriginがSFTPで指定するパス</td><td>/data/public-availability.json</td></tr><tr><td>Tamanegiの実保存先</td><td>/var/www/html/Calendar/data/public-availability.json</td></tr><tr><td>ブラウザが取得するURL</td><td>https://www.kptc.jp/Calendar/data/public-availability.json</td></tr></tbody></table>
+<p>祝日も同じ経路でpublic-holidays.jsonを扱う。ブラウザはサーバー内の絶対パスを参照せず、JavaScriptから<code>./data/</code>のURLを取得する。ChrootDirectoryの変更はSFTPの保存先を変えるもので、Apacheの公開パスを自動変更するものではない。/Calendar/と実配置の対応はApache側で確保する。</p>
+<p>配置の変更はサーバー管理者が適用する。コードや設定例をGitHubから取得しただけでは実サーバーの保存先は変わらない。移行作業の具体例は<a href="temporary-guides/2026-12-29_apache-direct-json/KPTC_Scheduler_Apache_JSON保存先移行手順書.html">一時移行手順書</a>へ分ける。</p>
+</section>
 
     <section id="access">
       <h2>4．アクセス・権限要件</h2>
@@ -95,7 +100,7 @@
         <tr><td>保存済みバックアップ・公開2JSONの取得</td><td>不可</td><td>可</td><td>不可</td></tr><tr><td>JSON予定一括取込・操作履歴の閲覧／取消</td><td>不可</td><td>対象操作について可</td><td>不可</td></tr>
         <tr><td>管理者モード用パスワード変更</td><td>不可</td><td>現在のパスワード確認後に可</td><td>不可</td></tr>
         <tr><td>祝日CSVの確認・追加</td><td>不可</td><td>可（保存後に公開用も配信）</td><td>不可</td></tr>
-        <tr><td>公開用空き状況の閲覧</td><td>別タブの公開リンク</td><td>別タブの公開リンク</td><td>可・認証不要</td></tr>
+        <tr><td>公開用空き状況の閲覧</td><td>別タブの公開リンク</td><td>別タブの公開リンク</td><td>可（一般公開時は認証不要、試運転中はBasic認証）</td></tr>
       </tbody></table>
       <table class="requirements"><thead><tr><th>ID</th><th>要件</th><th>内容</th></tr></thead><tbody>
         <tr><td>AUTH-01</td><td>一般モードでの入口</td><td>スケジューラ専用ログイン画面は置かず、社内入口の有効tokenを検証して予定表を開く。不正・未認証の画面／API要求は403等で拒否する。</td></tr>
@@ -116,7 +121,7 @@
         <tr><td>SCH-03</td><td>グループ・検索</td><td>全グループ／電気通信係／試験室と、表示ユーザー（全員／個別職員・試験室）で日・週・月を絞り込む。個人選択は表示形式・期間の切替で維持し、グループ変更または選択ユーザーの削除・所属変更で全員へ戻す。検索文字列はメンバー名・所属を対象とし、個人選択と併用する。個人表示中の新規予定は選択ユーザーを初期値にする。画面のプレースホルダーにかかわらず、予定件名の全文検索を実装済みとは扱わない。</td></tr>
         <tr><td>SCH-04</td><td>登録・編集</td><td>ボタン、日付セルのダブルクリック、セル右クリックから新規作成。予定のダブルクリック等から編集。一般モードでも他ユーザーの予定を編集可能とする。</td></tr>
         <tr><td>SCH-05</td><td>入力項目</td><td>ユーザー→開始（日付・時刻）→終了（日付・時刻）→時間帯→件名→場所→分類→メモの配置。分類と同じ段に非公開フラグ。部署を別途選ぶ入力欄は置かない。</td></tr>
-        <tr><td>SCH-06</td><td>期間・時間帯</td><td>開始日・終了日を持つ複数日予定に対応。時間指定、終日00:00〜23:59、午前09:00〜12:00、午後13:00〜17:00を選択。プリセット選択時は時刻を自動設定する。</td></tr>
+        <tr><td>SCH-06</td><td>期間・時間帯</td><td>開始日・終了日を持つ複数日予定に対応。時間指定、終日00:00〜23:59、午前09:00〜12:00、午後13:00〜17:00を選択。新規作成時の初期値は終日00:00〜23:59。プリセット選択時は時刻を自動設定する。</td></tr>
         <tr><td>SCH-07</td><td>ドラッグ移動</td><td>別の日・別のユーザーへ移動可能。移動元・移動先を示す確認ダイアログを表示し、承認後に変更する。複数日予定の期間は移動に合わせて維持する。</td></tr>
         <tr><td>SCH-08</td><td>コピー・切り取り</td><td>予定の右クリックからコピー・切り取り・削除。日付枠の右クリックから新規作成・貼り付け。コピー時は新しい予定IDを作り、切り取り時は移動として扱う。</td></tr>
         <tr><td>SCH-09</td><td>複数選択・キー操作</td><td>Shift＋クリックで複数予定を選択し、一括コピー・貼り付け・削除に対応。通常の別予定／日付クリックやEscで選択解除。Ctrl／Cmd＋C・V、Delete等を扱い、入力欄の操作と区別する。</td></tr>
@@ -151,7 +156,7 @@
         <tr><td>CAL-03</td><td>予約の集計</td><td>機器利用・キャンセル待ちを予約、機器点検をメンテナンスとして扱う。他の種別は公開の予約状態へ加算しない。午前は09:00〜12:00、午後は13:00〜17:00との時間重複で判定する。</td></tr>
         <tr><td>CAL-04</td><td>満室表示</td><td>土日祝を除く当該月の全営業日が、予約済みまたはメンテナンスで埋まる場合に月全体へ「予約済み（キャンセル待ち）」を重ねて表示する。半日の空きがある日は全日満室としない。</td></tr>
         <tr><td>CAL-05</td><td>取得失敗・鮮度</td><td>公開JSONを60秒間隔で再取得する。初回失敗・必要な月の不足は準備中／取得不可とし、空きと誤認させない。取得済み情報がある場合は保持し、取得失敗または30分超の古さを警告する。</td></tr>
-        <tr><td>CAL-06</td><td>画像・追加</td><td>画像は公開フォルダのPNGから読み、欠落時は室名先頭文字で代替。公開対象室の追加は設定・画像追加で対応し、通常は画面のTypeScript改修を不要とする。コンテナに画像を組み込む場合は再ビルド。</td></tr>
+        <tr><td>CAL-06</td><td>画像・追加</td><td>画像は公開フォルダのPNGから読み、欠落時は室名先頭文字で代替。公開対象室の追加は設定・画像追加で対応し、通常は画面のTypeScript改修を不要とする。現行のTamanegiでは公開フォルダの画像を直接差し替える。</td></tr>
         <tr><td>CAL-07</td><td>案内・独立性</td><td>連絡先はdenki@kptc.jp／075-315-8634。利用前のメール・電話連絡を案内。内部画面からは別タブで開き、公開側に内部管理画面へ戻る導線は置かない。</td></tr>
         <tr><td>CAL-08</td><td>外部祝日JSON</td><td>空き状況と祝日JSONを60秒ごとに取得・検証後に更新。祝日を色分け・記号非表示・営業日判定へ適用。片方の初回失敗は準備中、再取得失敗は正常な旧表示と注意を維持。将来年の自動計算や内部APIへの逆接続はしない。</td></tr>
       </tbody></table>
@@ -171,7 +176,7 @@
         <tr><td>INT-04</td><td>検証</td><td>空き状況は最大128KiB・1〜32室・当月3か月・日付・状態・画像名・世代・更新時刻を確認。祝日は最大1MiB・10000件・収録年・日付・名称・内容確認値・生成鮮度を確認。不正な片方だけで正常配信とせず、前回の正常ファイルを保持する。</td></tr>
         <tr><td>INT-05</td><td>再送・状態</td><td>標準30秒間隔で配信確認・再試行。同時処理をロックし、一時ファイルを完成後に置換する。状態JSONに成功日時・版・失敗回数・エラー概要等を記録する。</td></tr>
         <tr><td>INT-06</td><td>独立性</td><td>公開配信失敗で内部の予定保存を取り消さない。生成完了<code>queued:true</code>と配信完了<code>ok:true</code>を区別し、管理者画面で公開JSONの再送待ちを表示する。</td></tr>
-        <tr><td>INT-07</td><td>監視</td><td>DB版・祝日revisionと配信結果・両JSONの鮮度をCLIで照合。標準期限1800秒。Dockerの配信監視は5分周期、Calendarのhealthzは静的Webプロセスのみ。2ファイルのrename全体は不可分ではなく、画面も両方の取得・検証成功時だけ更新する。</td></tr>
+        <tr><td>INT-07</td><td>監視</td><td>DB版・祝日revisionと配信結果・両JSONの鮮度をCLIで照合。標準期限1800秒。Originのcron監視は5分周期。TamanegiはApacheのHTTP応答・JSON本文・表示を別途確認し、Calendarコンテナのhealthzを現行の監視条件にしない。2ファイルのrename全体は不可分ではなく、画面も両方の取得・検証成功時だけ更新する。</td></tr>
       </tbody></table>
       <p>標準設定で、保存に伴う生成→最大約30秒の配信確認→最大約60秒の画面再取得という段階を持つ。通常はおおむね90秒程度の待ちが生じ得るが、通信・負荷・障害を含む最大反映時間の保証値ではない。月替わりの定期生成には5分周期も関係する。</p>
       <p>SFTPでは秘密鍵を配信担当だけへマウントし、ホスト鍵を検証する。転送先ユーザーは専用領域へ隔離し、シェル・ポート転送を許可しない。OriginからTamanegiへの必要通信だけを許可し、逆方向の新規接続を許可しない構成を管理者が設計する。OSを共有する既存HP等からの侵害リスクが消えるという保証はない。</p>
@@ -239,11 +244,11 @@
     <section id="nonfunctional">
       <h2>12．非機能・セキュリティ要件</h2>
       <table class="requirements"><thead><tr><th>ID</th><th>分類</th><th>条件・実装範囲</th></tr></thead><tbody>
-        <tr><td>NFR-01</td><td>環境・技術</td><td>本番標準はUbuntu 24.04＋Docker Compose。内部はPHP 8.4＋Apache＋SQLite、公開はNginx、配信はPython 3.13＋OpenSSH。開発時はNode.js 22.13以上＋pnpm、React 19.2.6／Vite 8.0.13／TypeScript 5.9.3を使用する（基準コードの版）。</td></tr>
-        <tr><td>NFR-02</td><td>永続化・分離</td><td>コンテナ再作成後もDB・バックアップを保持。内部DB／outbox／配信状態／公開JSONのVolumeを分け、Calendarに内部DBをマウントしない。秘密設定を配布物やGitへ含めない。</td></tr>
+        <tr><td>NFR-01</td><td>環境・技術</td><td>本番はUbuntu 24.04。OriginはDocker ComposeでPHP 8.4＋Apache＋SQLiteとPython 3.13＋OpenSSHを実行し、Tamanegiは既存Apacheへ直接配置する。静的NginxのDocker版は代替構成。開発時はNode.js 22.13以上＋pnpm、React 19.2.6／Vite 8.0.13／TypeScript 5.9.3を使用する（基準コードの版）。</td></tr>
+        <tr><td>NFR-02</td><td>永続化・分離</td><td>コンテナ再作成後もDB・バックアップを保持。Originの内部DB／outbox／配信状態のVolumeを分ける。Tamanegiはホスト上の公開フォルダとdataを使用し、Docker Volume・内部DBの共有やマウントを行わない。秘密設定を配布物やGitへ含めない。</td></tr>
         <tr><td>NFR-03</td><td>アクセス境界</td><td>Schedulerは許可IP・VPN等の内部向け制限、Calendarは公開向け。IP制御とHTTPS証明書・終端は管理者の外部プロキシ等で設定。Dockerポート公開を含む実効的な接続元制限が必要。</td></tr>
-        <tr><td>NFR-04</td><td>HTTP・ヘッダー</td><td>プロキシが適切にパスを除去・転送し、token、Cookie、X-CSRF-Tokenを保持。Scheduler APIや公開JSONを不適切にキャッシュしない。HTTP直結試験とHTTPS本番でCookieを正しく切替。</td></tr>
-        <tr><td>NFR-05</td><td>公開面の縮小</td><td>公開コンテナは非root・読取専用を基本とし、GET／HEADの静的配信だけを行う。PHP・隠しファイル・任意のdataパス・一覧表示を拒否し、固定の公開JSONだけを公開。</td></tr>
+        <tr><td>NFR-04</td><td>HTTP・ヘッダー</td><td>OriginのコンテナWebルートへは必要に応じて外側の/Scheduler/を除去して転送し、TamanegiのApache直接配置では/Calendar/を実フォルダへ対応させる。token、Cookie、X-CSRF-Tokenを保持。Scheduler APIや公開JSONを不適切にキャッシュしない。HTTP直結試験とHTTPS本番でCookieを正しく切替。</td></tr>
+        <tr><td>NFR-05</td><td>公開面の縮小</td><td>TamanegiはホストのApacheでGET／HEADの静的配信を行う。SFTP利用者はdataだけ書込可能とし、Calendarとその親階層はroot所有・グループ／その他の書込不可とする。PHP・隠しファイル・任意のdataパス・一覧表示を拒否し、固定の公開JSONだけを公開。</td></tr>
         <tr><td>NFR-06</td><td>障害時の整合性</td><td>予定保存・取込で取引と版番号を用い、生成・配信で一括置換・ロック・世代検証を用いる。配信障害と内部保存障害を分けて扱い、不正データを空きとして公開しない。</td></tr>
         <tr><td>NFR-07</td><td>時刻・暦</td><td>token鍵の日付だけはgmdateによるUTC。予定の日付・公開3か月・日次22時は日本時間を基準とする。サーバーと端末の時計・cron設定を運用時に確認する。</td></tr>
         <tr><td>NFR-08</td><td>運用保守</td><td>ビルド前01_sourceと配布用02_releaseを分離し、SHA256SUMSを生成。DB・秘密値とコードを別管理し、既存envをひな形で上書きしない。</td></tr>
@@ -255,7 +260,7 @@
     <section id="operations">
       <h2>13．構築・更新・運用要件</h2>
       <h3>13-1．構築・更新</h3>
-      <p>新規構築では、両サーバーの環境設定・SFTPの受信権限・外部プロキシを準備し、Originの2サービスとTamanegiのCalendarを起動する。初期設定後、内部予定の保存と両JSONの公開を個別に確認する。</p>
+      <p>新規構築では、両サーバーの環境設定・SFTPの受信権限・外部プロキシを準備し、Originの2サービスを起動し、Tamanegiの既存ApacheにCalendar専用設定を適用する。初期設定後、内部予定の保存と両JSONの公開を個別に確認する。</p>
       <p>更新では、DB・内部祝日JSON・env・鍵・稼働イメージを退避した後、各サーバーのプログラムと配布物を同じ版へそろえる。利用中のデータVolumeは削除しない。</p>
       <p>Schedulerだけを先行して試験する場合は、OriginのSchedulerだけを起動・更新する。配信担当・Calendarの未起動による公開配信の警告と、内部の共有保存失敗は区別する。追加起動の際もDBを作り直さない。</p>
       <h3>13-2．成果物の配置</h3>
@@ -273,7 +278,7 @@ docs/                       本書・HTML構築手順・取込等の説明
 実DB／実env／鍵／ログ／JSON  リポジトリの外の環境別データ</code></pre>
       <p>tsx／tsは開発用の原本で、ビルドでブラウザ用JS／CSSへ変換する。Schedulerの画面入口はtoken検証のPHPとビルドHTMLを合わせたindex.php、Calendarはindex.html。配布フォルダだけでDockerビルドが完結するわけではなく、Docker定義・配信原本等も必要である。</p>
       <h3>13-3．標準の監視・運用分担</h3>
-      <table><thead><tr><th>対象</th><th>Docker標準</th><th>運用上の確認</th></tr></thead><tbody><tr><td>公開JSON生成</td><td>変更保存後＋5分ごと。</td><td>DBの現行版・3か月範囲・出力エラー。</td></tr><tr><td>配信担当</td><td>30秒周期。healthcheckは60秒周期。</td><td>最後の成功日時・エラー回数・権限・送信先。</td></tr><tr><td>内部配信監視</td><td>生成とずらした5分周期。</td><td>ok／pending／stale。Webプロセスのhealthyだけで判断しない。</td></tr><tr><td>バックアップ</td><td>日本時間22時。</td><td>最終成功・JSON整合性・非公開権限・復元試験。</td></tr><tr><td>構成・脆弱性更新</td><td>管理者による定期確認。</td><td>PHP・Nginx・Python・OpenSSH・OS・ライブラリ。頻度と担当は個別に決める。</td></tr></tbody></table>
+      <table><thead><tr><th>対象</th><th>Docker標準</th><th>運用上の確認</th></tr></thead><tbody><tr><td>公開JSON生成</td><td>変更保存後＋5分ごと。</td><td>DBの現行版・3か月範囲・出力エラー。</td></tr><tr><td>配信担当</td><td>30秒周期。healthcheckは60秒周期。</td><td>最後の成功日時・エラー回数・権限・送信先。</td></tr><tr><td>内部配信監視</td><td>生成とずらした5分周期。</td><td>ok／pending／stale。Webプロセスのhealthyだけで判断しない。</td></tr><tr><td>バックアップ</td><td>日本時間22時。</td><td>最終成功・JSON整合性・非公開権限・復元試験。</td></tr><tr><td>構成・脆弱性更新</td><td>管理者による定期確認。</td><td>OriginのPHP・Apache・Python・OpenSSH・Docker基本イメージと、TamanegiのApache・OpenSSH・OS、画面ライブラリ。頻度と担当は個別に決める。</td></tr></tbody></table>
       <p>一般利用者は保存失敗を放置せず管理者へ連絡する。アプリ管理者は名簿・種別・公開対象の業務確認を行う。サーバー管理者はIP制御・証明書・鍵・Volume・定期実行・退避と復旧を担当する。メール等の自動障害通知は提供範囲に含めない。</p>
     </section>
 
@@ -299,7 +304,8 @@ docs/                       本書・HTML構築手順・取込等の説明
         <tr><td>AT-16</td><td>祝日管理・配信</td><td>管理者CSV取込の追加・重複・名称相違・不正行を確認。内部保存とSFTP配信後のrevisionが一致し、日・週・月表示、公開側の祝日・営業日判定へ反映される。未収録年は空き扱いせず案内する。</td></tr>
       </tbody></table>
       <p>既存の自動試験には、画面原本・同期、token、HTTP通信、バックアップ、JSON取込、内部ID、配信、独立変換ツールを対象とする定義がある。これらは実環境のプロキシ・鍵・通信経路・端末表示の受入試験を代替しない。</p>
-    </section>
+    <p><strong>Apache直接配置の受入条件：</strong>OriginのSFTP指定/dataからTamanegiのCalendar/dataへ公開2JSONが届き、既存Basic認証後に両URLがHTTP 200・JSON本文を返すこと。未認証は401、公開対象外の受信ファイルは拒否すること。Originの送信成功だけでHTTP公開成功と判定しない。</p>
+</section>
 
     <section id="limits">
       <h2>15．制約と運用上の確認事項</h2>
@@ -329,10 +335,10 @@ docs/                       本書・HTML構築手順・取込等の説明
         <tr><td>Origin／Tamanegi／renkon</td><td>内部システムの設置先、公開カレンダーの設置先、社内入口の検証用サイト。</td></tr><tr><td>SQLite／JSON</td><td>予定等を蓄える1つのDBファイルと、項目名・値を文字で並べる受渡し用の形式。</td></tr><tr><td>ビルド／イメージ／コンテナ</td><td>原本から配布物を作る処理、実行に必要なソフトをまとめた型、その型から動かす実行単位。</td></tr><tr><td>Volume／outbox</td><td>コンテナを作り直しても残す保存場所と、公開用JSONをいったん置く出力領域。</td></tr><tr><td>token／セッション／CSRF</td><td>入口で渡す確認用の値、利用状態を継続して管理する仕組み、意図しない更新要求を防ぐ確認の仕組み。</td></tr><tr><td>リバースプロキシ／IP制御</td><td>利用者の接続を内部サービスへ振り分ける入口と、接続元の住所に相当する番号による許可制限。</td></tr><tr><td>HTTP／HTTPS／SFTP</td><td>Webの通信方式、その暗号化された方式、鍵等で相手を確認してファイルを送る別の方式。</td></tr><tr><td>SHA-256／ハッシュ</td><td>内容から一定の長さの確認値を作る計算。元データを秘密にする暗号化とは別の処理。</td></tr><tr><td>取引／版番号／一括置換</td><td>全件成功か全件中止をまとめるDB処理、データの新旧を識別する番号、完成したファイルへ一度で入れ替える処理。</td></tr><tr><td>RPO／RTO</td><td>障害時に失ってよいデータ期間の目標と、利用再開までに許される時間の目標。</td></tr>
       </tbody></table>
       <h3>16-3．変更履歴</h3>
-      <table class="history"><thead><tr><th>日付</th><th>版</th><th>変更内容</th></tr></thead><tbody><tr><td>2026-11-28</td><td>1.3</td><td>Origin／Tamanegiの構成、祝日JSON連携、機能・データ・保全・受入条件を整理。</td></tr><tr><td>2026-12-13</td><td>1.4</td><td>旧アプリ変換の予定IDを、行番号からユーザー・日付・時刻・件名による識別へ変更。片側空欄の開始00:00／終了23:59補完を追加。</td></tr><tr><td>2026-12-13</td><td>1.5</td><td>日・週・月の個人表示と新規予定の初期ユーザー連動を追加し、左下のユーザー情報表示を削除。</td></tr><tr><td>2026-12-13</td><td>1.6</td><td>管理者JSONダウンロードと3桁操作者ID履歴・指定旧履歴の999移行を追加。</td></tr><tr><td>2026-12-13</td><td>1.7</td><td>履歴の内部主体・入口IDの分離と、原記録を保つ移行のデータ要件を補足。</td></tr></tbody></table>
+      <table class="history"><thead><tr><th>日付</th><th>版</th><th>変更内容</th></tr></thead><tbody><tr><td>2026-11-28</td><td>1.3</td><td>Origin／Tamanegiの構成、祝日JSON連携、機能・データ・保全・受入条件を整理。</td></tr><tr><td>2026-12-13</td><td>1.4</td><td>旧アプリ変換の予定IDを、行番号からユーザー・日付・時刻・件名による識別へ変更。片側空欄の開始00:00／終了23:59補完を追加。</td></tr><tr><td>2026-12-13</td><td>1.5</td><td>日・週・月の個人表示と新規予定の初期ユーザー連動を追加し、左下のユーザー情報表示を削除。</td></tr><tr><td>2026-12-13</td><td>1.6</td><td>管理者JSONダウンロードと3桁操作者ID履歴・指定旧履歴の999移行を追加。</td></tr><tr><td>2026-12-13</td><td>1.7</td><td>履歴の内部主体・入口IDの分離と、原記録を保つ移行のデータ要件を補足。</td></tr><tr><td>2026-12-29</td><td>1.8</td><td>TamanegiをApache直接配置とし、Calendar/dataへの直接受信・Basic認証・公開2JSON限定とDocker代替構成を定義。</td></tr><tr><td>2026-12-29</td><td>1.9</td><td>OriginはDocker、Tamanegiは非DockerのApache直接配置に統一。SFTP・実保存先・取得URLの対応、隔離ルート変更と再送、環境別の公開・確認条件を整理。</td></tr></tbody></table>
     </section>
   </article>
 </main>
-<footer>KPTC Scheduler 要件定義書 ／ 文書版1.7 ／ 2026年12月13日</footer>
+<footer>KPTC Scheduler 要件定義書 ／ 文書版1.9 ／ 2026年12月29日</footer>
 </body>
 </html>

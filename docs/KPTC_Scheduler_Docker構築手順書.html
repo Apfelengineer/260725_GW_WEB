@@ -93,9 +93,9 @@
     .qa h3 { margin-top:1.7em; }
   </style>
 </head>
-<body><header><span class="tag">Ubuntu 24.04 / Origin・Tamanegi / Docker Compose</span><h1>KPTC Scheduler<br>構築手順書</h1>
+<body><header><span class="tag">Ubuntu 24.04 / Origin Docker・Tamanegi Apache</span><h1>KPTC Scheduler<br>構築手順書</h1>
 <p>内部スケジューラをOrigin、公開カレンダーをTamanegiへ配置し、Webブラウザで利用開始するまでの手順です。環境設定、SFTP連携、更新、バックアップと復旧を説明します。</p>
-<p>文書版1.7 ／ 更新日：2026年12月28日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
+<p>文書版1.9 ／ 更新日：2026年12月29日</p></header><main><nav aria-label="目次"><b>目次</b><ol><li><a href="#overview">構成</a></li><li><a href="#apache-direct">Tamanegi Apache直接配置</a></li><li><a href="#prepare">事前準備</a></li><li><a href="#files">必要ファイル</a></li><li><a href="#install">Docker導入</a></li><li><a href="#env">環境とSFTP</a></li><li><a href="#start">各ホストで起動</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#initial">初期設定・確認</a></li><li><a href="#migration">既存環境の移行</a></li><li><a href="#update">更新・復元・保全</a></li><li><a href="#browser-ready">ブラウザ確認</a></li><li><a href="#trouble">Q＆A</a></li><li><a href="#glossary">用語集</a></li><li><a href="#changes">変更履歴</a></li></ol></nav><article><section id="overview"><h2>1. システム構成と作業の流れ</h2>
 <h3>1-1. 論理構成</h3>
 <div class="architecture" role="img" aria-label="Originの非公開領域と公開用出力を分け、公開JSONだけを別サーバーTamanegiへ送る構成">
 <div class="flow-box"><b>既存社内システム → Origin：Scheduler</b>社内システムが発行するtokenで予定表を開きます。予定・ユーザー・試験室・祝日を管理します。</div>
@@ -103,19 +103,23 @@
 <div class="flow-box data"><b>Origin：公開専用の出力領域（outbox）</b>空き状況：public-availability.json<br>祝日：public-holidays.json<br>内部の予定件名・場所・メモ・認証情報を含みません。</div>
 <div class="flow-box"><b>Origin：配信担当 → SFTP → Tamanegi</b>公開用2ファイルを検証して送信し、結果をOriginへ記録します。配信担当に内部DBを渡さず、転送秘密鍵は配信担当だけが保有します。</div>
 <div class="flow-box external"><b>Tamanegi：公開JSON領域 → Calendar → 外部ブラウザ</b>Calendarは両JSONを読取り専用で参照します。PHP・SQLite・転送秘密鍵は配置しません。</div></div>
-<table><thead><tr><th>設置先</th><th>起動するサービス</th><th>使用する定義</th></tr></thead><tbody><tr><td>Origin</td><td>Scheduler、配信担当</td><td><code>compose.origin-split.yaml</code></td></tr><tr><td>Tamanegi</td><td>Calendar</td><td><code>compose.tamanegi.yaml</code></td></tr></tbody></table>
+<table><thead><tr><th>設置先</th><th>起動するサービス</th><th>使用する定義</th></tr></thead><tbody><tr><td>Origin</td><td>Scheduler、配信担当</td><td><code>compose.origin-split.yaml</code></td></tr><tr><td>Tamanegi</td><td>既存Apache＋SSH（直接配置）</td><td><code>01_source/deploy/tamanegi-apache/</code>。TamanegiではDocker不使用。</td></tr></tbody></table>
 <p>接続開始はOriginからのみです。TamanegiからOriginのDBを参照したり、新しい接続を開始したりする経路は設けません。SFTPの応答通信は許可します。</p>
 <h3>1-2. 実施する手順</h3>
-<table><thead><tr><th>作業</th><th>参照先</th></tr></thead><tbody><tr><td>初めて構築する</td><td>2〜8章を順に実施し、11章で利用開始前の確認。</td></tr><tr><td>稼働中のシステムを更新する</td><td>10-2で退避後、10-1の対象手順を実施。</td></tr><tr><td>同一サーバー環境から移す</td><td>9章。データを引き継ぎ、別サーバーでの表示確認後に切替。</td></tr><tr><td>障害を調べる</td><td>12章のQ＆A。DB復旧は10-3、更新の取消は10-4。</td></tr></tbody></table>
+<table><thead><tr><th>作業</th><th>参照先</th></tr></thead><tbody><tr><td>初めて構築する</td><td>Originは2〜8章のOrigin側手順、Tamanegiは専用手順書2〜9章を使用し、両担当者で11章を確認。</td></tr><tr><td>稼働中のシステムを更新する</td><td>10-2で退避後、10-1の対象手順を実施。</td></tr><tr><td>同一サーバー環境から移す</td><td>9章。データを引き継ぎ、別サーバーでの表示確認後に切替。</td></tr><tr><td>障害を調べる</td><td>12章のQ＆A。DB復旧は10-3、更新の取消は10-4。</td></tr></tbody></table>
 <p>アプリの機能・制約は<a href="KPTC_Scheduler_要件定義書.html">要件定義書</a>、Docker構成の概要は<a href="../docker/README.md">簡易参考資料</a>を参照してください。</p></section>
+<section id="apache-direct"><h2>1-3. 担当と必要な作業を選ぶ</h2>
+<table><thead><tr><th>目的・担当</th><th>実施する手順</th></tr></thead><tbody><tr><td>Originの新規構築</td><td>本書2〜8章のOrigin作業。Tamanegi側は別担当者へ依頼。</td></tr><tr><td>Tamanegiの新規構築</td><td><a href="KPTC_Scheduler_Tamanegi構築手順書.html">Tamanegi専用手順書</a>。静的完成物・既存Apache・OpenSSHを使用。Docker導入なし。</td></tr><tr><td>Schedulerだけ更新</td><td>10-2で退避 → <a href="#update-scheduler-only">10-1-A</a>。配信担当を新規起動しない。</td></tr><tr><td>Originの配信担当も更新</td><td>10-2で退避 → <a href="#update-all-services">10-1-CのOrigin操作</a>。受信側を作り直さない。</td></tr><tr><td>Calendarの画面・画像更新</td><td>Tamanegi専用手順書11章。静的ファイルだけ差し替え、data・認証を保持。</td></tr><tr><td>JSON保存先だけ変更</td><td><a href="temporary-guides/2026-12-29_apache-direct-json/KPTC_Scheduler_Apache_JSON保存先移行手順書.html">一時移行手順書</a>。ChrootDirectory変更、権限確認、再生成・再送。</td></tr></tbody></table>
+<p>現行は<strong>Origin＝DockerのScheduler・publisher、Tamanegi＝Dockerなしの既存Apache・OpenSSH</strong>です。Tamanegiの実配置は/var/www/html/Calendar、公開2JSONはそのdata内へ受信します。Originが指定する/dataは、ChrootDirectory /var/www/html/Calendarにより同じ保存先へ対応します。</p>
+<p>旧Docker版・同一サーバー検証用ファイルはリポジトリに残りますが、本書の実行対象ではありません。構成の簡易参考は<a href="../docker/README.md">別資料</a>に分離します。</p></section>
 <section id="prepare"><h2>2. 事前準備</h2>
 <p>OriginとTamanegiは、それぞれ独立したUbuntu 24.04サーバーを使用します。両方へ作業用アカウントで接続でき、sudoで管理操作を実行できることを確認します。コマンドは各サーバーの端末で入力します。</p>
 <table><thead><tr><th>確認する情報</th><th>本書の例</th><th>用途</th></tr></thead><tbody>
 <tr><td>Originの内部IP</td><td>192.0.2.10</td><td>Schedulerの待受先。</td></tr><tr><td>Tamanegiの内部IP</td><td>192.0.2.20</td><td>Calendarの待受先。</td></tr>
 <tr><td>SchedulerのブラウザURL</td><td>https://origin.example.jp/Scheduler/</td><td>社内入口から開くURL。</td></tr><tr><td>CalendarのブラウザURL</td><td>https://tamanegi.example.jp/Calendar/</td><td>内部画面のリンク先と外部公開先。</td></tr>
-<tr><td>SFTPの接続先</td><td>tamanegi.example.jp：22番</td><td>Originからのファイル送信先。Webの443番とは別。</td></tr><tr><td>プロキシの接続元IP</td><td>管理者に確認</td><td>8080・8081番への接続元制限。</td></tr></tbody></table>
+<tr><td>SFTPの接続先</td><td>tamanegi.example.jp：22番</td><td>Originからのファイル送信先。Webの443番とは別。</td></tr><tr><td>プロキシの接続元IP</td><td>管理者に確認</td><td>Originの8080番と、既存Apacheの実待受先への接続元制限。</td></tr></tbody></table>
 <p class="callout">IP・ホスト名・URLは説明用です。以降の例は実際の値へ置き換えます。OriginとTamanegiに同じ保存パスが登場しても、別のコンピューター上の場所を指します。</p>
-<ul><li>社内システムとOriginで使用するtoken鍵の固定部分を決めます。秘密値を資料・GitHubへ記載しません。</li><li>導入時にGitHub・OS更新・Dockerイメージ配布元へ接続できることを管理者へ確認します。両サーバーと社内システムの時刻同期も確認します。tokenの日付はUTC、予定・公開月・22時バックアップは日本時間です。</li><li>既設リバースプロキシの担当者へ7章の設定を依頼します。新しいプロキシの設置作業は本手順に含みません。</li><li>Tamanegiの既存HP・WordPressと、フォルダ・コンテナ・使用ポートが重ならないことを確認します。既存HPには公開JSONへの書込権限を与えません。</li></ul>
+<ul><li>社内システムとOriginで使用するtoken鍵の固定部分を決めます。秘密値を資料・GitHubへ記載しません。</li><li>導入時にGitHub・OS更新元、OriginではDockerイメージ配布元へ接続できることを管理者へ確認します。両サーバーと社内システムの時刻同期も確認します。tokenの日付はUTC、予定・公開月・22時バックアップは日本時間です。</li><li>既設リバースプロキシの担当者へ7章の設定を依頼します。新しいプロキシの設置作業は本手順に含みません。</li><li>Tamanegiの既存HP・WordPressとCalendarの公開フォルダ・認証・権限が干渉しないことを確認します。既存HPには公開JSONへの書込権限を与えません。</li></ul>
 <p>既存環境を更新する場合は、以下の新規作成用コピーを実行せず10章へ進みます。設定例で実envを上書きしないでください。</p></section>
 <section id="files"><h2>3. ファイルの取得と配置</h2>
 <h3>3-1. Originで取得する</h3>
@@ -127,26 +131,14 @@ git clone https://github.com/Apfelengineer/260725_GW_WEB.git
 cd 260725_GW_WEB
 git switch main
 (cd 02_release &amp;&amp; sha256sum -c SHA256SUMS)</code></pre>
-<h3>3-2. Tamanegiで公開用ファイルを取得する</h3>
-<p>Tamanegi側の端末で実行します。Gitの部分取得を使用し、内部PHPや開発原本を配置対象から外します。Gitが未導入の場合は先に導入してください。</p>
-<pre><code>sudo mkdir -p /opt/kptc
-sudo chown "$USER":"$USER" /opt/kptc
-cd /opt/kptc
-git clone --filter=blob:none --sparse https://github.com/Apfelengineer/260725_GW_WEB.git
-cd 260725_GW_WEB
-git switch main
-git sparse-checkout set 02_release/tamanegi docker/tamanegi
-cd 02_release
-grep '  tamanegi/Calendar/' SHA256SUMS | sha256sum -c -
-cd ..</code></pre>
-<p>一致確認でエラーが出たら構築を中止して取得元・版・差分を確認します。SHA256SUMSはファイルの一致確認用であり、配布元の署名ではありません。</p>
+<h3>3-2. Tamanegiへ渡すもの</h3><p>必要なのは02_release/tamanegi/Calendarの完成物、SHA256SUMS、01_source/deploy/tamanegi-apacheの設定例です。Tamanegiではリポジトリ全体やDockerfileを配置する必要はありません。取得・配置・公開設定は<a href="KPTC_Scheduler_Tamanegi構築手順書.html#files">専用手順書3〜7章</a>を使います。</p>
 <h3>3-3. 使用する完成物</h3>
-<table><thead><tr><th>設置先</th><th>使用するファイル・フォルダ</th></tr></thead><tbody><tr><td>Origin</td><td><code>02_release/origin/Scheduler/</code>、<code>docker/origin/Scheduler/</code>、<code>docker/publisher/</code>、<code>01_source/publisher/delivery.py</code>、<code>compose.origin-split.yaml</code>、構築対象を制限する<code>.dockerignore</code>。</td></tr><tr><td>Tamanegi</td><td><code>02_release/tamanegi/Calendar/</code>、<code>docker/tamanegi/Calendar/</code>、<code>compose.tamanegi.yaml</code>。SFTP設定に<code>docker/tamanegi/60-kptc-upload.conf.example</code>を使用。</td></tr><tr><td>共通</td><td>リポジトリ直下の<code>compose.env.example</code>は待受IPの設定例。<code>02_release/SHA256SUMS</code>は完成物の確認一覧。</td></tr></tbody></table>
-<p>手動でアップロードする場合も上表の相対パスを保ち、同じ版の一式を配置します。Dockerfileだけでは構築できません。サーバーではビルド済みの画面・PHPをDockerイメージへ組み込み、Node.jsでの画面ビルドは開発PCで行います。</p>
+<table><thead><tr><th>設置先</th><th>使用するファイル・フォルダ</th></tr></thead><tbody><tr><td>Origin</td><td><code>02_release/origin/Scheduler/</code>、<code>docker/origin/Scheduler/</code>、<code>docker/publisher/</code>、<code>01_source/publisher/delivery.py</code>、<code>compose.origin-split.yaml</code>、構築対象を制限する<code>.dockerignore</code>。</td></tr><tr><td>Tamanegi</td><td><code>02_release/tamanegi/Calendar/</code>と<code>02_release/SHA256SUMS</code>、<code>01_source/deploy/tamanegi-apache/</code>。静的ファイルだけWeb公開先へ置き、設定例は非公開の作業場所へ保存。</td></tr><tr><td>共通</td><td>リポジトリ直下の<code>compose.env.example</code>はOriginの待受IPの設定例。<code>02_release/SHA256SUMS</code>は完成物の確認一覧。</td></tr></tbody></table>
+<p>Originは上表の相対パスを保ち、同じ版の一式を配置します。Dockerfileだけでは構築できません。ビルド済み画面・PHPをOriginのイメージへ組み込みます。Tamanegiは完成物を直接配置し、Dockerイメージを作りません。Node.jsによる画面ビルドは開発PCだけで行います。</p>
 <p>renkonは社内入口の検証用、converterは作業PC用です。本番サーバーへの設置は不要です。内部DB・実env・秘密鍵・バックアップはリポジトリや公開フォルダに入れません。</p></section>
       <section id="install">
         <h2>4. Dockerの導入</h2>
-        <p>Dockerが未導入のサーバーだけで実行します。Tamanegiに既存のDockerがあれば、新規導入せず管理者と既存環境への影響を確認してください。</p>
+        <p><strong>この章はOriginだけで実行します。Tamanegiでは実行しません。</strong>既にDockerがある場合は管理者と版・導入方法を確認し、一括削除や再インストールをしません。以下は未導入時の例です。<a href="https://docs.docker.com/engine/install/ubuntu/">Docker公式のUbuntu手順</a>と組織の導入方針も確認してください。</p>
         <pre><code>sudo apt update
 sudo apt install -y ca-certificates curl
 sudo install -m 0755 -d /etc/apt/keyrings
@@ -160,11 +152,11 @@ sudo docker version
 sudo docker compose version</code></pre>
       </section>      <section id="env"><h2>5. 環境設定とSFTP接続の準備</h2>
 <h3>5-1. 待受IPを設定する</h3>
-<p>両サーバーで、各サーバーのリポジトリ直下に.envを新規作成します。</p>
+<p>Originのリポジトリ直下に.envを新規作成します。既存.envがあればコピーせず必要箇所だけ編集します。TamanegiにはDocker用.envを作りません。</p>
 <pre><code>cd /opt/kptc/260725_GW_WEB
 cp compose.env.example .env
 nano .env</code></pre>
-<p>Origin側では<code>KPTC_ORIGIN_BIND_ADDRESS</code>、Tamanegi側では<code>KPTC_CALENDAR_BIND_ADDRESS</code>を各内部IPへ変更します。</p>
+<p><code>KPTC_ORIGIN_BIND_ADDRESS</code>をOriginの実際の内部IPへ設定します。例：192.0.2.10。Tamanegi用変数は本構成では使用しません。</p>
 <p>プロキシが別ホストにある場合は127.0.0.1を指定しません。0.0.0.0を使う場合も接続元を制限し、Dockerの公開ポートがUFWだけで保護されるとは判断しないでください。</p>
 <h3>5-2. Originのenvファイルを作成する</h3>
 <p>以下はOriginで実行します。既存ファイルがある場合はコピーせず、内容を確認して必要項目だけ編集します。</p>
@@ -208,28 +200,14 @@ KPTC_AVAILABILITY_SFTP_DIRECTORY=/data</code></pre>
 <tr><td><code>KPTC_PUBLIC_AVAILABILITY_STALE_SECONDS</code></td><td>公開JSONの生成鮮度の期限。</td><td>標準1800秒。600〜86400秒。両envで合わせる。画面の注意表示は30分固定。</td><td>両Origin env／任意</td></tr>
 <tr><td><code>KPTC_AVAILABILITY_SOURCE_JSON</code><br><code>KPTC_HOLIDAYS_SOURCE_JSON</code></td><td>配信担当が読む公開JSON。</td><td>標準のoutbox内2ファイル。内部holidays.jsonやSQLiteを直接指定しない。</td><td>publisher.env／任意</td></tr>
 <tr><td><code>KPTC_RENKON_SCHEDULER_URL</code></td><td>renkonから開く接続先。</td><td>実際のScheduler URL。既存社内システムでは同等の接続先設定を使用。</td><td>検証用入口の設定／使用時に指定</td></tr></tbody></table>
-<h3>5-4. 専用鍵と受信フォルダを準備する</h3>
-<p><b>Originで実行：</b>新しい転送専用鍵を作成します。同じパスに既存鍵がある場合は再生成せず、接続先と所有者を確認してください。</p>
+<h3>5-4. Originで専用鍵を準備し、Tamanegi担当へ公開鍵を渡す</h3><p>新しい転送専用鍵を作る例です。同名の鍵があれば再生成せず、所有者・接続先を確認してください。秘密鍵はOriginの配信担当だけが使います。</p>
 <pre><code>sudo install -d -m 700 /etc/kptc/sftp
 sudo ssh-keygen -t ed25519 -f /etc/kptc/sftp/id_ed25519 -N '' -C kptc-calendar-delivery
 sudo chown -R 1000:1000 /etc/kptc/sftp
 sudo chmod 700 /etc/kptc/sftp
 sudo chmod 600 /etc/kptc/sftp/id_ed25519</code></pre>
-<p>UID1000は配信コンテナの実行ユーザーです。自動転送の鍵にパスフレーズを設定しない代わりに、専用利用者・接続元制限・最小権限を組み合わせます。秘密鍵はOriginの配信担当以外へ渡しません。</p>
-<p><b>Tamanegiで実行：</b>以下の利用者とフォルダが未作成であることを確認して準備します。</p>
-<pre><code>sudo apt update
-sudo apt install -y openssh-server
-sudo useradd --system --user-group --home-dir /data --shell /usr/sbin/nologin kptc-upload
-sudo install -d -o root -g root -m 755 /srv/kptc-calendar
-sudo install -d -o kptc-upload -g kptc-upload -m 755 /srv/kptc-calendar/data
-sudo install -d -o root -g root -m 755 /etc/ssh/authorized_keys</code></pre>
-<p>Originの<code>/etc/kptc/sftp/id_ed25519.pub</code>だけを管理者経由でTamanegiの<code>/tmp/kptc-delivery.pub</code>へコピーします。末尾が.pubでないファイルは秘密鍵なのでコピーしません。Tamanegiで次を実行します。</p>
-<pre><code>cd /opt/kptc/260725_GW_WEB
-sudo install -o root -g root -m 644 /tmp/kptc-delivery.pub /etc/ssh/authorized_keys/kptc-upload
-sudo cp docker/tamanegi/60-kptc-upload.conf.example /etc/ssh/sshd_config.d/60-kptc-upload.conf
-sudo sshd -t
-sudo systemctl reload ssh</code></pre>
-<p>設定は転送利用者だけを<code>/srv/kptc-calendar</code>へ隔離し、シェルと通信中継を禁止します。隔離内の/dataが実際のdataフォルダです。親はroot所有・書込不可、dataだけを転送利用者所有にします。既存の管理者SSH接続を残し、別接続で管理アクセスが維持されていることを確認します。</p>
+<p>UID1000は配信コンテナのユーザーです。無人転送用なのでパスフレーズなしですが、専用ユーザー・接続元制限・鍵ファイル保護を併用します。</p>
+<p><code>/etc/kptc/sftp/id_ed25519.pub</code>だけを管理者経由でTamanegi担当へ渡します。担当者は<a href="KPTC_Scheduler_Tamanegi構築手順書.html#sftp">専用手順書6章</a>で受信ユーザー、Calendar/data、公開鍵とSSH隔離ルートを準備します。返してもらう情報は接続ホスト・ポート・ユーザー、隔離内の/data、ホスト鍵指紋、Calendar URLです。Originのenvへ/var/www/htmlという実パスは指定しません。</p>
 <h3>5-5. Tamanegiのホスト鍵を確認する</h3>
 <p>Originで接続先の候補を取得します。ホスト名とポートは実際の値へ置換します。</p>
 <pre><code>sudo sh -c 'ssh-keyscan -t ed25519 -p 22 tamanegi.example.jp &gt; /etc/kptc/sftp/known_hosts'
@@ -241,32 +219,27 @@ sudo ssh-keygen -lf /etc/kptc/sftp/known_hosts</code></pre>
 sudo chmod 600 /etc/kptc/sftp/known_hosts</code></pre>
 <h3>5-6. HTTPとHTTPSを切り替える</h3>
 <p>ブラウザ側のURLに合わせて、社内入口の接続先とscheduler.envを次のように変更します。</p>
-<table><thead><tr><th>設定</th><th>直接HTTP</th><th>HTTPSのプロキシ経由</th></tr></thead><tbody><tr><td>Scheduler URL</td><td>http://origin:8080/</td><td>https://origin.example.jp/Scheduler/</td></tr><tr><td>KPTC_SESSION_COOKIE_PATH</td><td>/</td><td>/Scheduler/</td></tr><tr><td>KPTC_SESSION_COOKIE_SECURE</td><td>0</td><td>1</td></tr><tr><td>Calendarリンク</td><td>http://tamanegi:8081/</td><td>https://tamanegi.example.jp/Calendar/</td></tr></tbody></table>
+<table><thead><tr><th>設定</th><th>直接HTTP</th><th>HTTPSのプロキシ経由</th></tr></thead><tbody><tr><td>Scheduler URL</td><td>http://origin:8080/</td><td>https://origin.example.jp/Scheduler/</td></tr><tr><td>KPTC_SESSION_COOKIE_PATH</td><td>/</td><td>/Scheduler/</td></tr><tr><td>KPTC_SESSION_COOKIE_SECURE</td><td>0</td><td>1</td></tr><tr><td>Calendarリンク</td><td>http://Tamanegiの実ホスト/Calendar/</td><td>https://tamanegi.example.jp/Calendar/</td></tr></tbody></table>
 <p>Originで、編集したenvをコンテナへ反映します。envだけならイメージの再ビルドは不要です。</p>
 <pre><code>cd /opt/kptc/260725_GW_WEB
 sudo docker compose -f compose.origin-split.yaml config --quiet
 sudo docker compose -f compose.origin-split.yaml up -d --no-deps --force-recreate kptc-scheduler</code></pre>
-<p>publisher.envも変更した場合は、配信担当を運用中のときに限り同じ形式でkptc-publisherを再作成します。Tamanegiの待受設定はTamanegiで再作成して反映します。</p>
+<p>publisher.envも変更した場合は、配信担当を運用中のときに限り同じ形式でkptc-publisherを再作成します。TamanegiのHTTP／HTTPS・待受設定はApacheまたは既設プロキシの管理者が変更し、構文検査後に読み直します。Tamanegiのコンテナ再作成はありません。</p>
 <p>HTTPS証明書・443番の許可・HTTPからの転送は外部プロキシ管理者が設定します。ブラウザがHTTPSなら、プロキシからOriginへの通信がHTTPでもSecureは1です。変更後は古いタブを閉じ、Cookieのパスを変えた場合は古いCookieを削除して社内入口から入り直します。HTTPのまま運用する場合はtoken・Cookieの盗聴リスクがあるため、管理者が通信範囲を確認してください。</p>
 <h3>5-7. 社内入口との認証設定</h3>
 <p>入口側は<code>user_</code>＋半角数字3桁をAES-256-CBCで暗号化します。鍵は<code>hash('sha256', 固定部分 . gmdate('Ymd'), true)</code>、IVは毎回ランダムな16バイト。<code>Base64(IV＋暗号文)</code>をURLエンコードしてtokenへ渡します。</p>
 <p>CSV・JSONの転送にはこのtoken鍵を使いません。転送は専用SFTP鍵とホスト鍵確認で保護します。入口の3桁IDは内部職員IDと対応付けていないため、本人別の操作履歴を保証するものではありません。CBC tokenの再利用防止や独立した改ざん検知もないため、社内入口の認証・IP制限・HTTPSを併用します。</p></section>
-<section id="start"><h2>6. 各サーバーで構築・起動</h2>
-<p>先にTamanegiを5章で準備し、静的Calendarを起動します。初回はJSONが届くまで準備中を表示します。8章で生成・配信を確認してください。</p>
-<pre><code>cd /opt/kptc/260725_GW_WEB
-sudo docker compose -f compose.tamanegi.yaml config --quiet
-sudo docker compose -f compose.tamanegi.yaml build --pull
-sudo docker compose -f compose.tamanegi.yaml up -d
-sudo docker compose -f compose.tamanegi.yaml ps</code></pre>
-<p>Originでは次の2サービスだけを起動。</p>
+<section id="start"><h2>6. Originの構築・起動とTamanegi側の準備</h2><p>Tamanegi担当に<a href="KPTC_Scheduler_Tamanegi構築手順書.html">専用手順書</a>で静的ファイル・Apache・SFTPを準備してもらいます。JSON到着前の画面は準備中になります。<strong>次のコマンドはOriginだけで実行します。</strong></p>
 <pre><code>cd /opt/kptc/260725_GW_WEB
 sudo docker compose -f compose.origin-split.yaml config --quiet
 sudo docker compose -f compose.origin-split.yaml build --pull
 sudo docker compose -f compose.origin-split.yaml up -d
 sudo docker compose -f compose.origin-split.yaml ps</code></pre>
-<p>初期DB作成前は配信エラーが出る場合があるため8章で初回生成・配信を確認します。Scheduler単独試験は10-1-Aを参照。CalendarのhealthyはWeb稼働だけの確認です。更新・切替で<code>down -v</code>やVolume一括削除を実行しません。</p></section>
-<section id="proxy"><h2>7. 外部リバースプロキシへの注意</h2>
-<table><thead><tr><th>ブラウザURL</th><th>中継先</th><th>制御</th></tr></thead><tbody><tr><td>/Scheduler/</td><td>http://Origin内部IP:8080/</td><td>社内の許可IPだけ</td></tr><tr><td>/Calendar/</td><td>http://Tamanegi内部IP:8081/</td><td>一般公開</td></tr></tbody></table><ul><li>接頭辞を取り除いて各コンテナの/へ中継。末尾スラッシュへ転送してもtokenを保持。</li><li>SchedulerはGET・POST、Cookie・X-CSRF-Tokenを保持。APIキャッシュ禁止。POST上限は最低2MB。JSON取得も認証済みPOSTです。応答のContent-Type・Content-Disposition・Cache-Controlを保持し、最大16MiBのバックアップ応答を切り詰めたり公開キャッシュへ保存したりしません。</li><li>公開2パス<code>/Calendar/data/public-availability.json</code>と<code>/Calendar/data/public-holidays.json</code>を各/data/へ転送。両JSON・index.htmlをキャッシュしない。</li><li>CalendarをPHP・WordPressへフォールバックさせない。.php、隠しファイル、任意dataファイルは404、一覧禁止。</li><li>Host・X-Forwarded-For・X-Forwarded-Protoを適切に保持。HTTPS時はX-Forwarded-Proto: https。</li><li>iframeの他ドメイン埋込は標準CSPが拒否。必要な親だけ管理者が追加。</li></ul><p>SFTPはHTTP APIではありません。OriginからTamanegiの専用SSH受付への接続・応答を別途許可し、TamanegiからOriginへの新規接続を禁止。既存管理者のSSHアクセスを維持します。</p></section>
+<p>Schedulerとpublisherの2サービスだけを起動します。初期DB作成前は公開生成・配信エラーが出る場合があるため、8章で初回アクセス後に再生成します。Scheduler単独試験は10-1-Aを使います。既存Volumeの削除やdown -vは実行しません。</p></section>
+<section id="proxy"><h2>7. 既設リバースプロキシへの注意</h2><p>新しいプロキシを構築する作業は含みません。既存担当者へ以下を依頼します。IP・ポートは実環境で確認し、Tamanegiの8081番を前提にしません。</p>
+<table><thead><tr><th>対象URL</th><th>中継先・パス</th><th>アクセス制御</th></tr></thead><tbody><tr><td>/Scheduler/</td><td>http://Origin内部IP:8080/。必要に応じ/Scheduler/を除去。</td><td>社内の許可IPのみ。token・Cookie・CSRFを維持。</td></tr><tr><td>/Calendar/</td><td>既存Tamanegi Apacheの実待受先。/Calendar/を保持し実フォルダへ対応。</td><td>試運転中は画面と両JSONでBasic認証。一般公開への変更は管理者判断。</td></tr></tbody></table>
+<ul><li>末尾スラッシュを統一し、Schedulerへのリダイレクトでもtokenを落とさない。</li><li>SchedulerのGET・POST、Cookie、X-CSRF-Tokenを維持。APIキャッシュ禁止。POST上限は最低2MB、管理者JSONダウンロードの最大16MiB応答も切り詰めない。</li><li>Calendarのindex.html、assets、画像、dataを同じオリジン・同じ/Calendar/配下で配信。固定2JSONとindex.htmlをキャッシュしない。</li><li>Calendarの認証情報を正しく中継し、別ホストへ転送しない。存在しないファイルをWordPressやPHPへフォールバックせず、エラーを200へ置換しない。</li><li>Host・X-Forwarded-For・X-Forwarded-Proto、Content-Type・Content-Disposition・Cache-Controlを適切に扱う。HTTPS時のブラウザCookieはSecure=1。</li><li>SFTPはWebとは別にOriginからTamanegiのSSH受付への接続・応答を許可。逆方向の新規接続は不要。既存管理者SSHは維持。</li></ul>
+<p>Originのセキュリティヘッダー等と、既存Tamanegiのサイト設定は別管理です。他ドメインのiframe埋込を使う場合は、実際の各サイトのCSP等を管理者が確認し、必要な親だけ許可してください。</p></section>
       <section id="initial">
         <h2>8. 初期設定と動作確認</h2>
         <h3>8-1. SQLiteの作成と管理者パスワード</h3>
@@ -275,11 +248,11 @@ sudo docker compose -f compose.origin-split.yaml ps</code></pre>
         <pre><code>sudo docker exec --user www-data -it kptc-scheduler \
   php /var/www/html/manage-auth-user-cli.php set-admin-mode-password</code></pre>
         <p>8〜128文字のパスワードを入力します。文字は表示されません。実値をチャットやコマンド引数へ書きません。</p>
-        <h3>8-2. JSONの生成と配信は別々に確認</h3>
+        <h3>8-2. JSONの生成と配信は別々に確認</h3><p>以下はOriginで実行する例です。curlは確認用PCでも実行できます。公開URLとBasic認証ユーザー名を実値へ置き換え、パスワードは対話入力します。未認証401は試運転中の正常な拒否であり、認証後の200・JSON本文を確認します。</p>
         <pre><code>sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availability-cli.php
 sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher
-curl -i http://Tamanegi内部IP:8081/data/public-availability.json
-curl -i http://Tamanegi内部IP:8081/data/public-holidays.json
+curl --user 'BASIC_USERNAME' -i https://www.kptc.jp/Calendar/data/public-availability.json
+curl --user 'BASIC_USERNAME' -i https://www.kptc.jp/Calendar/data/public-holidays.json
 sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availability-cli.php</code></pre>
         <p><code>queued:true</code>は「生成済み」であり「公開済み」ではありません。配信担当が30秒以内に検証・配信します。配信ログの<code>ok:true</code>、両JSONのHTTP 200、内部監視の終了コード0を確認してからブラウザを再読み込みします。</p>
         <p>配信確認を待たずすぐ実行する場合は、常駐プロセスと同じ鍵・Volumeを使う次のコマンドを実行します。二重処理はロックで防ぎます。</p>
@@ -307,7 +280,7 @@ sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availa
           <li>10-5節で試験・ビルドし、ソースと<code>02_release</code>を同じ版で共有します。10-2→10-1-CでOriginの公開設定とTamanegiの画像を更新し、生成・配信後に室名・画像・予約状態を確認します。</li>
         </ol>
         <p>初期3室の設定キー<code>m6/m7/m8</code>は、ユーザーの<code>legacyId</code>で照合し、画像も同名のまま使用します。室名とtの番号を推測せず、管理画面の内部IDを確認してください。部屋の追加だけでは公開されません。公開対象は1〜32室、空き状況JSONの上限は128KiBです。</p>
-        <p>画像だけの変更もコンテナ内を直接書き換えず、原本を差し替え、ビルド後のCalendarとイメージを更新します。公開対象を削除するときは公開設定からの除外も同時に行ってください。参照先が不明になるとJSON生成が失敗し、最後の正常な公開データが残る場合があります。</p>
+        <p>同じ画像名だけの差替えはTamanegiのCalendarへ直接配置でき、Docker再ビルドは不要です。再配布で古い画像へ戻らないよう原本と02_releaseも開発担当が同期します。画面や新しい画像名を追加する場合は開発PCで完成物を更新し、静的ファイルを配置します。公開対象を削除するときは公開設定からの除外も同時に行ってください。参照先が不明になるとJSON生成が失敗し、最後の正常な公開データが残る場合があります。</p>
 
         <h3>8-5. 旧予定のJSON変換・取込</h3>
         <p>作業PCへ<code>02_release/converter/KPTC_既存データJSON変換ツール.html</code>を保存してChrome／Edgeで開きます。複数のsch／dtlファイルまたはユーザー別フォルダを読み込み、各ユーザーの登録先を現在のe／tの内部IDで指定して変換します。ツールはオフラインで動作し、自動通信や予定内容のブラウザ保存処理はありません。ダウンロードしたJSON・レポートは利用者の管理対象です。</p>
@@ -317,7 +290,7 @@ sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availa
         <p>詳細：<a href="KPTC_Scheduler_JSON予定取込.md">JSON予定取込</a>／<a href="KPTC_既存データJSON変換ツール_使い方.md">独立変換ツールの使い方</a>。</p>
         <h3 id="holiday-import">8-6. 内閣府公式CSVからスケジューラの祝日を追加する</h3>
         <ol><li><a href="https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html" target="_blank" rel="noreferrer">内閣府「国民の祝日」</a>から公式CSVをダウンロードします。Excel等で加工せず、そのまま保存する方法を推奨します。</li><li>管理者モードへ切り替え、「ユーザー・設定」→「祝日登録（CSV）」を開きます。登録年・件数・更新日時を確認します。</li><li>CSVを選択し「内容を確認する」を押します。追加・登録済み・名称相違の件数と内容を確認します。</li><li>「○件を追加する」を押して保存します。同じ日付の既存データは維持し、訂正・削除は行いません。</li><li>追加した年の日・週・月表示で色分けと祝日名を確認します。他の端末では再読み込みしてください。</li></ol>
-        <p>初期状態は1955〜2027年の1067件です（内閣府公式CSV、2026年11月28日取得）。初回読込で<code>/var/lib/kptc-scheduler/holidays.json</code>へ保存し、既存ファイルは再ビルドで上書きしません。コンテナ再作成時もDBと同じVolumeに残ります。標準構成への更新では追加Volumeや設定変更は不要です。両サーバーは同じ版の配布物を使用します。稼働開始後の祝日CSV追加では再ビルドは不要です。</p>
+        <p>初期状態は1955〜2027年の1067件です（内閣府公式CSV、2026年11月28日取得）。初回読込で<code>/var/lib/kptc-scheduler/holidays.json</code>へ保存し、既存ファイルは再ビルドで上書きしません。コンテナ再作成時もDBと同じVolumeに残ります。標準構成への更新では追加Volumeや設定変更は不要です。初回導入は同じ配布版を基準にします。Originだけの更新で公開JSON契約やCalendarに変更がなければTamanegiの再配置は不要です。稼働開始後の祝日CSV追加では再ビルドは不要です。</p>
         <p>入力はCP932／UTF-8の公式2列CSV、最大1MiB・10000件です。不正行が1件でもあれば保存せず、名称相違は警告して既存名を維持します。15分を過ぎた確認、選択CSVの変更、他の管理者による祝日追加の後は内容確認をやり直します。CSVの自動取得や祝日の自動計算はしません。公開用祝日JSONはCSV追加時と5分ごとに出力し、Originの配信担当がTamanegiへSFTP送信します。</p>
         <p>保存時はロック・一時ファイルの検証・一括置換を行い、ファイルは所有者だけが読書きできます。<strong>このJSONは日次の予定バックアップに含まれません。</strong> 10-2節の更新前退避や別媒体の保全対象へ加えます。予定DBだけを復元しても、祝日JSONの内容は変わりません。</p>
       <p>初回は2種類のJSONが必須です。画面は同時に取得・検証してから更新します。両ファイルのrename全体は不可分ではありませんが、空き状況と祝日は独立した内容であり、取得失敗時は最後の正常表示と注意を残します。内部監視はDB版・祝日revision・両JSONの生成鮮度を確認します。</p></section>
@@ -330,8 +303,8 @@ sudo docker compose -f compose.origin-split.yaml up -d --force-recreate
 sudo docker compose -f compose.origin-single.yaml stop kptc-calendar</code></pre>
 <p>DB・outbox・状態Volumeは引き継ぎます。旧Volumeを自動削除しません。旧PHP受信API・calendar.env・共有SECRETは廃止。さくら用の非公開<code>delivery-local-cli.php</code>は既存デモだけの互換処理として両JSONに対応しますが、SFTP方式では使用しません。</p></section>
 <section id="update"><h2>10. 更新・復元・バックアップ</h2>
-<p>通常更新は<strong>10-2で退避 → 10-1-Cで両ホストを更新 → 8章・11章で確認</strong>の順で実施します。10-1-A／Bは部分的に試験を始める場合だけ使用します。</p>
-<p>更新は各ホストで実施します。10-2でDB・祝日JSON・env・鍵・イメージを非公開領域へ退避してから最新版を取得。独自差分を強制上書きしません。</p>
+<p>通常更新は<strong>10-2で退避 → Originの対象サービスとTamanegiの必要な静的ファイルを更新 → 8章・11章で確認</strong>の順で実施します。Apache直接配置のTamanegiは静的ファイル・必要な設定だけを更新し、受信data・Basic認証を維持します。10-1-A／Bは部分的に試験を始める場合だけ使用します。</p>
+<p>Originは10-2でDB・祝日JSON・env・鍵・イメージを非公開領域へ退避してから最新版を取得します。Tamanegiの静的ファイル更新は専用手順書11章で退避・配置します。独自差分を強制上書きしません。</p>
 <h4 id="update-scheduler-only">10-1-A. Schedulerだけの先行更新</h4>
 <p>10-2の退避を終えてから、Originで実行します。末尾のサービス名と--no-depsを省略せず、配信担当やCalendarを新たに起動しません。</p>
 <pre><code>cd /opt/kptc/260725_GW_WEB
@@ -354,25 +327,23 @@ sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availa
 sudo docker compose -f compose.origin-split.yaml exec kptc-publisher python /opt/kptc/delivery.py --once
 sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availability-cli.php
 sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher</code></pre>
-<h4 id="update-all-services">10-1-C. 別サーバー構成での通常更新</h4>
-<p>更新前にpublisher.envの方式がsftpであること、実際のTamanegi接続先・鍵・known_hosts、scheduler.envの公開URLがTamanegiを指すことを確認します。既存envをひな形で丸ごと上書きせず、必要項目だけ修正してください。</p>
-<p>両ホストでgit status・git fetch origin・git switch main・git pull --ff-only origin mainを実行し、同じ版に合わせます。Tamanegiの部分取得は維持。初回祝日連携対応時は先にOriginから両JSONを届け、次に新Calendarを公開します。</p>
-<pre><code># Originで実行（10-2でSchedulerイメージも退避済み）
-cd /opt/kptc/260725_GW_WEB
-sudo docker image tag kptc-publisher:latest kptc-publisher:rollback-YYYYMMDD-HHMM
+<h4 id="update-all-services">10-1-C. 通常更新：Originの2サービスと必要な静的ファイル</h4>
+<p>10-2のDB・設定・稼働イメージ退避を終え、利用者の編集を止めてから実行します。既存envは上書きしません。Tamanegiの接続先・鍵・known_hosts・公開URLが正しいことを確認します。配信担当も運用中の場合の例です。</p>
+<pre><code>cd /opt/kptc/260725_GW_WEB
+git status
+git fetch origin
+git switch main
+git pull --ff-only origin main
+sudo docker image tag "$(sudo docker inspect --format '{{.Image}}' kptc-publisher)" kptc-publisher:rollback-YYYYMMDD-HHMM
+sudo docker compose -f compose.origin-split.yaml config --quiet
 sudo docker compose -f compose.origin-split.yaml build --pull
 sudo docker compose -f compose.origin-split.yaml up -d --force-recreate
 sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availability-cli.php
 sudo docker compose -f compose.origin-split.yaml exec kptc-publisher python /opt/kptc/delivery.py --once
 sudo docker exec --user www-data kptc-scheduler php /var/www/html/monitor-availability-cli.php
-sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher
-# Tamanegiの別端末で実行
-cd /opt/kptc/260725_GW_WEB
-sudo docker image tag kptc-calendar:latest kptc-calendar:rollback-YYYYMMDD-HHMM
-sudo docker compose -f compose.tamanegi.yaml build --pull
-sudo docker compose -f compose.tamanegi.yaml up -d --force-recreate
-sudo docker compose -f compose.tamanegi.yaml ps</code></pre>
-<p>YYYYMMDD-HHMMを作業日時に置換。新規構築で存在しないイメージをtagしません。PHP・Python・OpenSSH・Nginxはbuild --pullで更新確認し、restartだけで更新済みと判断しません。異常時は次へ進まないでください。</p>
+sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher</code></pre>
+<p>git statusで独自変更があれば止めて整理します。YYYYMMDD-HHMMは今回の日時に置き換え、既存タグと重複させません。更新前に配信担当が存在しない場合はtagせず、開始手順10-1-Bを使います。基本イメージ更新もbuild --pullで確認し、restartだけで更新済みと判断しません。</p>
+<p><strong>Tamanegiの画面・画像が変わる場合だけ</strong>、担当者が<a href="KPTC_Scheduler_Tamanegi構築手順書.html#update">専用手順書11章</a>で同じ版のindex.html・対応assets・画像を直接配置します。data・Basic認証・SSH設定は維持し、Dockerを使いません。Originだけの変更ならTamanegiを更新する必要はありません。</p>
 <h4 id="update-admin-downloads">10-1-D. 個人表示・JSONダウンロード・履歴ID表示の更新確認</h4>
 <p>これらの変更だけを反映する場合は、10-2で完全なDBを退避してから10-1-Aで<strong>OriginのSchedulerだけ</strong>を再ビルド・再作成します。既存のenv・Volume・管理者パスワードを保持します。今回の機能のための追加envやTamanegiの再構築は不要です。公開JSONの構造・SFTP転送先・静的Calendarの描画方式は変わりません。</p>
 <p>新しいAPIと画面、および<code>audit-log.php</code>・<code>admin-download.php</code>を同じ版で配布します。Dockerではビルド済みの<code>02_release/origin/Scheduler/</code>を使用します。PHPだけ、またはJavaScriptだけを部分更新しないでください。構築時の画面ビルドは不要です。</p>
@@ -446,7 +417,7 @@ sudo docker exec --user www-data kptc-scheduler php /var/www/html/publish-availa
         <pre><code>sudo docker compose -f compose.origin-split.yaml stop kptc-scheduler
 sudo docker image tag kptc-scheduler:rollback-YYYYMMDD-HHMM kptc-scheduler:latest
 sudo docker compose -f compose.origin-split.yaml up -d --no-deps --no-build --force-recreate kptc-scheduler</code></pre>
-        <p>両サーバーを運用している場合は、管理者がOriginの配信を停止し、各ホストのイメージ・設定の互換性を確認してから再開します。まだCalendarを試験していない環境では、復旧のために配信担当・Calendarを起動しません。</p>
+        <p>両サーバーを運用している場合は、管理者がOriginの配信を停止し、Originのイメージ・設定とTamanegiの静的ファイル・JSON形式の互換性を確認してから再開します。まだCalendarを試験していない環境では、復旧のために配信担当・Calendarを起動しません。</p>
         <h4>10-4-B. ID移行前の状態へ戻す場合</h4>
         <p><strong>ここからは、更新後の変更が失われる操作です。</strong> 利用者の操作を止め、更新後の新規予定・編集を失ってよいか管理者が判断してから実施します。必要なら現在のDBもSQLiteのバックアップAPIで別名へ退避してください。10-2で保存した<strong>完全なDB</strong>へ戻すため、過去予定を含まない日次JSONでは代用しません。</p>
         <p>標準Volumeと10-2の退避先を使用する例です。退避DB・旧env・旧Compose・旧イメージがそろっていることを確認します。現在のComposeで全サービスを止めてから、既存SQLiteへのバックアップAPIで復元します。WAL／SHMを手作業で消したり、稼働中のDBへ通常コピーしたりしません。</p>
@@ -523,14 +494,14 @@ sudo docker compose -f compose.origin-split.yaml logs --since 24h kptc-scheduler
         <p>以後も管理担当者がログとバックアップJSON内の<code>payload.createdAt</code>を確認し、最新の予定が保存されていることを点検します。秘密情報を含むJSON全体をチャットや公開監視へ貼らないでください。失敗時は非0終了で直前の正常ファイルを残しますが、障害メール通知や別媒体への複製はありません。</p>
         <p>バックアップにはユーザー・試験室・種別・アカウント・管理者パスワードのハッシュ・採番情報も含みます。終了済みの過去予定・操作履歴・内部祝日JSON・env・共通鍵・画像は含みません。日次JSONはDBの過去予定を削除せず、最新版1世代だけです。誤削除が翌日の正常データとして保存された場合や、同じサーバー全体が故障した場合への対策は別途必要です。復元は10-3節、更新前の完全DB退避は10-2節と区別します。</p>
 </section>
-<section id="browser-ready"><h2>11. ブラウザで利用するまでの確認</h2><ul class="checklist"><li>不正token／未許可IPからのScheduler拒否、有効な社内入口からの入場。</li><li>予定の追加・編集・移動確認・コピー貼付・場所・期間・再読込後の保持。</li><li>日・週・月の個人表示と新規予定の初期ユーザー連動。</li><li>管理者切替後の保存、無操作save-deltaループなし。</li><li>管理者だけが保存済み3JSONを取得でき、操作履歴が入口の3桁ID・指定旧履歴999で表示される。</li><li>祝日CSVの確認・追加とOrigin側の保存、TamanegiへのSFTP配信を別々に確認。</li><li>両JSONのHTTP 200、収録年・祝日の色・土日祝の記号非表示・月の営業日判定。</li><li>配信停止時も内部保存は成功。公開側の初回失敗は空き表示せず、再取得失敗は古い正常表示と注意を維持。</li><li>CalendarにPHP・DB・秘密鍵なし、任意dataパスは404。</li><li>日次JSONに含まれない祝日・env・鍵の別途保全と復旧責任を確認。</li></ul><p>通常の配信確認は30秒、画面再取得は60秒。PCでのテストは本番のSSH認証・ファイアウォール・端末受入試験を代替しません。</p></section>
+<section id="browser-ready"><h2>11. ブラウザで利用するまでの確認</h2><ul class="checklist"><li>不正token／未許可IPからのScheduler拒否、有効な社内入口からの入場。</li><li>予定の追加・編集・移動確認・コピー貼付・場所・期間・再読込後の保持。</li><li>日・週・月の個人表示と新規予定の初期ユーザー連動。</li><li>管理者切替後の保存、無操作save-deltaループなし。</li><li>管理者だけが保存済み3JSONを取得でき、操作履歴が入口の3桁ID・指定旧履歴999で表示される。</li><li>祝日CSVの確認・追加とOrigin側の保存、TamanegiへのSFTP配信を別々に確認。</li><li>両JSONのHTTP 200、収録年・祝日の色・土日祝の記号非表示・月の営業日判定。</li><li>配信停止時も内部保存は成功。公開側の初回失敗は空き表示せず、再取得失敗は古い正常表示と注意を維持。</li><li>CalendarにPHP・DB・秘密鍵なし、一覧・任意dataファイルは403または404。試運転中は未認証401、認証後の公開2JSONは200。</li><li>日次JSONに含まれない祝日・env・鍵の別途保全と復旧責任を確認。</li></ul><p>通常の配信確認は30秒、画面再取得は60秒。PCでのテストは本番のSSH認証・ファイアウォール・端末受入試験を代替しません。</p></section>
       <section id="trouble" class="qa">
 <h2>12. 困ったときのQ＆A</h2>
 <p>エラーが出た工程を確認し、該当するQから原因と対処を調べます。JSON生成が成功してもTamanegiへ届かない場合は、<a href="#sftp-transfer-trouble">Q11のSFTP切り分け手順</a>へ進んでください。原因を特定せずにDB・受信フォルダを削除したり、再構築を繰り返したりしません。</p>
 <h3>Q1. Dockerの構築でsqlite3のエラーが出る。</h3>
 <p><strong>A.</strong> 使用するDockerfileと基本イメージの組合せを確認します。SchedulerはPHP 8.4の基本イメージにあるsqlite3を使用し、構築時にsqlite3とpdo_sqliteの有効性を検査します。旧定義を使用している場合は、配布物と定義を同じ版にそろえて再ビルドしてください。</p>
 <h3>Q2. 外部リバースプロキシからOriginへ接続できない。</h3>
-<p><strong>A.</strong> 127.0.0.1で待ち受けている、または通信が遮断されている可能性があります。Originの.envの待受IP、8080番への接続元許可、プロキシの中継先を確認します。Tamanegi側は別のIPと8081番です。</p>
+<p><strong>A.</strong> 127.0.0.1で待ち受けている、または通信が遮断されている可能性があります。Originの.envの待受IP、8080番への接続元許可、プロキシの中継先を確認します。Tamanegi側は別サーバーの既存Apacheの実IP・実ポートを確認します。8081番やDocker待受設定は本構成では使いません。</p>
 <h3>Q3. 「内部サーバーへ接続できません」と表示され、bootstrapが403になる。</h3>
 <p><strong>A.</strong> CookieのPath・SecureとブラウザURLの不一致を確認します。http://origin:8080/はPathが/・Secureが0、HTTPSの/Scheduler/は同パス・Secureが1です。5-6で再作成し、古いCookieとタブを整理して社内入口から入り直します。</p>
 <h3>Q4. 無操作で共有中と共有済みが繰り返される。</h3>
@@ -614,15 +585,15 @@ SH</code></pre>
 <tr><td>Permission denied (publickey)</td><td>接続ユーザー、Origin秘密鍵とTamanegi登録公開鍵の組合せ、AuthorizedKeysFile、AllowUsers／AllowGroups・Match・アカウント制限を両担当者で確認。無人配信で利用できないパスフレーズ付き鍵を設定していないかも確認。</td></tr>
 <tr><td>Load key／identity file not accessible／秘密鍵またはknown_hostsがない</td><td>マウント先・ファイル形式と、UID1000が親フォルダを通って読めることを確認。秘密鍵は600を維持し、通常はホスト側の所有者もUID1000に合わせる。鍵ファイルだけでなく親フォルダの通過権限も必要。</td></tr>
 <tr><td>Host key verification failed／REMOTE HOST IDENTIFICATION HAS CHANGED</td><td>接続先違い・再構築・ホスト鍵変更を調べる。Tamanegi担当から別経路で受け取った指紋と照合し、Originのknown_hostsを必要な接続先だけ更新。StrictHostKeyCheckingを無効にしない。</td></tr>
-<tr><td>bad ownership or modes for chroot directory</td><td>TamanegiのSSHログで確認。標準の隔離親/srv/kptc-calendarと上位階層はroot所有で、他ユーザーが書込できないこと。公開JSONを書き込むdataだけを受信ユーザー所有にする。</td></tr>
-<tr><td>接続後のNo such file／Permission denied</td><td>隔離内パスと保存先権限を確認。標準のSFTP保存先は/dataであり、OS上の/srv/kptc-calendar/dataをそのまま指定しない。データ領域の容量、既存ファイル・一時ファイルの所有者も確認。</td></tr>
+<tr><td>bad ownership or modes for chroot directory</td><td>TamanegiのSSHログで確認。標準の隔離親/var/www/html/Calendarと上位階層はroot所有で、他ユーザーが書込できないこと。公開JSONを書き込むdataだけを受信ユーザー所有にする。</td></tr>
+<tr><td>接続後のNo such file／Permission denied</td><td>隔離内パスと保存先権限を確認。標準のSFTP保存先は/dataであり、OS上の/var/www/html/Calendar/dataをそのまま指定しない。データ領域の容量、既存ファイル・一時ファイルの所有者も確認。</td></tr>
 </tbody></table>
 <h4>④ Tamanegi担当が受信側を確認する</h4>
 <p>以下は<strong>Tamanegi上</strong>で実行します。Originでの試験時刻を伝え、SSHログの該当行と実際の接続元IPを照合します。ログに認証成功後の切断や隔離パスのエラーが出ていないかも確認します。</p>
 <pre data-kind="shell"><code>sudo journalctl -u ssh --since '10 minutes ago' --no-pager
-sudo namei -l /srv/kptc-calendar/data
-sudo ls -ld /srv/kptc-calendar /srv/kptc-calendar/data
-sudo ls -la /srv/kptc-calendar/data</code></pre>
+sudo namei -l /var/www/html/Calendar/data
+sudo ls -ld /var/www/html/Calendar /var/www/html/Calendar/data
+sudo ls -la /var/www/html/Calendar/data</code></pre>
 <p>公開鍵の登録先・SSH制限は<a href="KPTC_Scheduler_Tamanegi構築手順書.html#sftp">Tamanegi専用手順書6章</a>を参照します。設定変更時はSSH構文検査を行い、既存管理者の接続を残して別端末から管理接続を確認します。全フォルダを777にする、秘密鍵をTamanegiへ渡す、rootで転送する、SSHの制限をまとめて外す対応は行いません。</p>
 <h4>⑤ 接続できても送れない場合は、書込み・置換を確認する</h4>
 <p>②の成功はログイン・一覧確認までであり、書込み成功の証明ではありません。実配信は<code>.public-availability.json.upload</code>と<code>.public-holidays.json.upload</code>へ送信し、権限を0644にして既存の公開JSONへ名前を変更します。受信ユーザーがdataへ書込・削除・置換でき、一時ファイルの権限変更ができることを確認します。別利用者所有の残存ファイル、読み取り専用の領域、容量・割当上限も原因候補です。所有者を直す場合も対象を限定し、既存公開JSONやdata全体を一括削除しません。</p>
@@ -642,7 +613,7 @@ sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher<
 <h3>Q12. 2つのJSONは同時に切り替わるか。</h3>
 <p><strong>A.</strong> 両方を一時転送した後、順番にrenameします。2ファイル全体を不可分に切り替えるものではありません。Calendarは両方の取得・検証が成功した場合だけ表示を更新し、失敗時は前回の表示と注意を維持します。初回失敗時は空き状況を表示しません。</p>
 <h3>Q13. healthyなのに公開情報が古い。</h3>
-<p><strong>A.</strong> CalendarのhealthzはWebプロセスの確認です。JSONの鮮度は別に確認します。生成cron、配信ログ、両JSONの更新日時、プロキシのキャッシュを調べてください。配信を止めた状態で内部予定だけを試験する場合は、公開警告と内部保存の成功を区別します。</p>
+<p><strong>A.</strong> 現行Tamanegiはコンテナを使用しないため、Calendarのhealthyやhealthzは確認対象ではありません。ApacheのHTTP応答とJSONの鮮度を別々に確認します。生成cron、配信ログ、両JSONの更新日時、プロキシのキャッシュを調べてください。配信を止めた状態で内部予定だけを試験する場合は、公開警告と内部保存の成功を区別します。</p>
 <h3>Q14. 更新後、IDや管理者モードの状態が変わった。</h3>
 <p><strong>A.</strong> ID移行では所属別にe／tのIDを採番し、関連予定とアカウントを引き継ぎます。旧セッションは無効になるため入口から入り直します。移行時の所属不明・DB退避エラーは中止して管理者が参照先と権限を確認します。JSON取込には移行後のIDを使用してください。</p>
 <h3>Q15. 試験室や画像を追加しても公開されない。</h3>
@@ -721,5 +692,6 @@ sudo docker compose -f compose.origin-split.yaml logs --since 5m kptc-publisher<
           <tr><td>2026-12-23</td><td>JSON生成成功・SFTP転送失敗のQ＆Aを拡充。接続試験、エラー別対処、担当分担と再送・公開確認を追加。</td></tr>
           <tr><td>2026-12-24</td><td>UID1000のユーザー登録不足によるSFTP起動失敗の原因と、配信イメージだけの再ビルド・登録確認手順を追加。</td></tr>
           <tr><td>2026-12-28</td><td>JSON転送成功後のBasic認証401に対する、認証を維持したCalendar取得修正・更新手順を追加。</td></tr>
-        </tbody></table>
-      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.7 ／ 2026年12月28日</p></footer></body></html>
+          <tr><td>2026-12-29</td><td>Origin Docker／Tamanegi Apache直接配置を反映。Calendar/dataへの直接受信と公開制限を追記し、Docker受信版を分離。</td></tr>
+        <tr><td>2026-12-29</td><td>Origin Docker・Tamanegi Apache直接配置の手順へ統一。TamanegiのDocker操作を除き、更新対象の選択、SFTP・HTTPの経路、認証付き公開確認を整理。</td></tr></tbody></table>
+      </section></article></main><footer><p>KPTC Scheduler 構築手順書 ／ 文書版1.9 ／ 2026年12月29日</p></footer></body></html>
